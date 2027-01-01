@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy complete (in development)
 
-**Current subtask:** 1B.2 — original articulated Normandy infantry
+**Current subtask:** 1B.3 — original first-person rifle, hands and effects
 
-**Status:** Part 1B.2 passed automated browser, animation, survival, fallback and visual/layout checks. Private preview updated; physical device acceptance still pending. Part 1 is not released.
+**Status:** Part 1B.3 passed first-person, touch-layout, startup, survival, character/fallback and village regression checks. Private preview updated; physical device acceptance still pending. Part 1 is not released.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -15,6 +15,7 @@
 - Part 1A.3 tested code commit: `405116908280c612202410a5fd13303bc24b9282` (this progress record is the subsequent documentation commit).
 - Part 1B.1 tested code commit: `6a4077521a3578625da235af1fba1498818eae92`. Pre-1B.1 rollback: `backup/part-1b1-c581356`.
 - Part 1B.2 tested code commit: `ea109813a61210b14c486fd2eab1159da33b97ac`; this progress record follows it. Pre-1B.2 rollback: `backup/part-1b2-1223a30`.
+- Part 1B.3 tested code commit: `3814d20ce93b3c810308d15dc1c2bb1a66b97e91`. Pre-1B.3 rollback: `backup/part-1b3-1ee7665`.
 - Development branch: `codex/part-1a-baseline`.
 - Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Remote `backup/part-1a3-8126450` preserves the pre-correction checkpoint. Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
 - Main / production GitHub Pages remain unchanged.
@@ -22,6 +23,7 @@
 ## Playable development preview
 - Private owner-only preview requested by the user: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 - Site source commit: `ea2b9ac3e5286900027e5448ce0a18e9d4b89d5e` (Part 1B.2); seven application files plus eight textures matched tested code byte-for-byte. Deployment `appgdep_6b3796e329b4819194b9847c1ff8b394` returned succeeded at the same private preview URL and origin. Prior 1B.1 preview source commit `c199a6f4d1cf88592a4d1332a46178c09475994c` remains a rollback point.
+- Part 1B.3 Site source commit: `9275eaad15302b4006173c19d4926712aa22b792`; eight application files and eight Normandy textures matched tested code byte-for-byte. Deployment `appgdep_6b379df18b44819197f64fa8831f070a` succeeded at the same private preview URL.
 - Preview is a separate origin, so the old production site's browser-local progression does not transfer automatically. No production deployment or main merge. Preserve the same preview project for later accepted checkpoints.
 
 ## Part 1A.1 summary
@@ -70,14 +72,21 @@
 - Visual regression rerun: 14 buildings / 1,054 hedge/tree instances / 84 colliders; all eight texture maps loaded, all 64 samples safe, open road, solid walls, raycast blocker and actual actor spawn clear checks passed. Balanced opening frame measured 41 draw calls and 279,032 triangles. Quality shadows toggle and no WebGL/page errors passed. These figures are browser test observations, **not** physical iPhone FPS.
 - Private preview published successfully with 1B.2 label. Production main remains unchanged.
 
+## Part 1B.3 — original first-person presentation
+- Created `viewmodel.js` with an original stylized Normandy starter rifle, procedural wood/steel/cloth/skin textures, tapered cuffs and curved finger/knuckle silhouettes. Separate camera-aligned render pass with depth cleared after world rendering avoids world clipping. No hitbox or game balance changes.
+- ADS interpolation, movement/idle bob, existing recoil timing and a stylized support-hand reload gesture driven by the unchanged reload timer. Local short muzzle flash, two pooled smoke sprites (off in Performance), visual tracer from model muzzle, smaller cosmetic casing. Legacy weapons and non-Normandy theatre visuals unchanged. Original mesh and textures; no external character or weapon asset added.
+- Tested with actual Chromium 131 / pinned Three.js via curl-fulfilled CDN, software WebGL: first-person overlay and centred ADS, valid muzzle, one round consumed per trigger, flash/smoke appearance and expiry, reload retained 7/80 mid-gesture and 8/79 when complete, legacy swap/re-equip, 9,120 triangles Balanced / 5,608 Performance, no smoke in Performance. Actual captured hip, ADS, flash, reload, portrait screenshots reviewed; adjusted stock shape and metal treatment and reran tests. Emulated touch portrait shows controls and overlay. This is not a physical iPhone test.
+- All four startup unit tests, browser recovery/menu/armoury/pause, full survival, period-model geometry and proxy, local fallback, non-Normandy inherited GLB and failure regression, and village visual/layout tests passed. All eight textures loaded, 64 safe spawn samples, solid collider and raycast checks. Full render now counts both world/shadow and view pass (57 calls, 523,178 triangles in observed Balanced opening frame); old auto-reset counter was world-only and not directly comparable. Physical performance remains unmeasured.
+- Same private preview published, main unchanged. Visuals remain stylized and other firearms remain legacy placeholders.
+
 ## Remaining / blockers
 - The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
 - The inherited GLB remains only in non-Normandy theatres and depicts a modern soldier. Independently verify license lineage before those releases or replace it.
-- Campaign mission, higher-fidelity characters, defeat/run animation, weapon visuals and further Normandy environment polish remain. Other theatre maps remain unchanged.
+- Campaign mission, higher-fidelity characters, defeat/run animation, additional weapon visuals and further Normandy environment polish remain. Other theatre maps remain unchanged.
 
 ## Next exact action
-Request user feedback on the Part 1B.2 private preview. Next **Part 1B.3**: one bounded visual weapon/first-person hands and effects improvement (or further infantry polish if specific user feedback). Then Part 1C campaign gameplay loop; do not start without user approval. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
+Request user feedback on the Part 1B.3 private preview. Next **Part 1C**: Normandy campaign gameplay loop (or further graphics polish if requested); do not start without user approval. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
 
 ## Rollback
-Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1B.2 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1B.3 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
