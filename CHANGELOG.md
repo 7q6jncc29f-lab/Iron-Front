@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01 — Part 1A.2 survival baseline checkpoint
+- Fixed early wave clearance when the final enemy spawns into an empty field. Count enemies after spawning, not before.
+- Clear left-over projectile meshes, input and HUD effects on redeploy. Release soldier animation mixers and temporary hidden materials on removal.
+- Validate optional model geometry, preserve visible fallback on invalid models/conversion failure and settle on fallback after 10 seconds. Ignore late completion; hide legacy hitbox materials without writing color or depth.
+- Add a real Chromium deterministic survival regression: movement, simulated controller aiming/firing, raycast hits, reload, all six wave-one enemies, clear bonus, wave two, damage, defeat, redeploy, saved progress, actual GLB animation and blocked/empty/stalled model cases.
+- No Normandy map changes, new mission, new external assets, save schema change or live release.
+
 ## 2027-01-01 — Part 1A.1 development checkpoint (v1.0 baseline)
 - Correct the favicon and iPhone home-screen icon path to the existing root `icon.png`.
 - Guard deployment, armoury and graphics controls until the engine has initialized.

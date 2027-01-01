@@ -20,40 +20,73 @@ import { THEATRES, WEAPONS } from './config.js';
 const SOLDIER_MODEL_URL='https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/characters/soldier.glb';
 let soldierTemplate=null, soldierClips=[], soldierModelState='LOADING SOLDIER MODEL';
 const mixers=new Set();
-const temporaryMaterials=[];
+const SOLDIER_MODEL_TIMEOUT_MS=10000;
+function setSoldierStatus(status){
+  soldierModelState=status;
+  const banner=$('modelStatus');if(banner)banner.textContent=status;
+}
+function usableSoldierModel(root){
+  if(!root)return false;
+  let hasMesh=false;root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position?.count>0)hasMesh=true});
+  if(!hasMesh)return false;
+  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
+  return !bounds.isEmpty()&&[size.x,size.y,size.z].every(Number.isFinite)&&size.y>=.001;
+}
 function loadSoldierModel(){
-  const loader=new GLTFLoader();
-  loader.load(SOLDIER_MODEL_URL,(gltf)=>{
-    soldierTemplate=gltf.scene;
-    soldierClips=gltf.animations || [];
-    soldierModelState='RIGGED 3D SOLDIER READY';
-    for (const a of [...enemies,...friends]) replaceSoldierBody(a);
-    const banner=document.getElementById('modelStatus');if(banner) banner.textContent=soldierModelState;
-  },undefined,(error)=>{
+  let settled=false;
+  const timeout=setTimeout(()=>fail(new Error('Optional model loading timed out')),SOLDIER_MODEL_TIMEOUT_MS);
+  function fail(error){
+    if(settled)return;settled=true;clearTimeout(timeout);
     console.warn('GLB not available, keeping playable fallback:',error);
-    soldierModelState='3D MODEL UNAVAILABLE · FALLBACK ACTIVE';
-    const banner=document.getElementById('modelStatus');if(banner) banner.textContent=soldierModelState;
-  });
+    setSoldierStatus('3D MODEL UNAVAILABLE · FALLBACK ACTIVE');
+  }
+  try{
+    const loader=new GLTFLoader();
+    loader.load(SOLDIER_MODEL_URL,(gltf)=>{
+      // A slow optional download must never replace fallback soldiers mid-run after timeout.
+      if(settled)return;
+      try{
+        if(!usableSoldierModel(gltf?.scene))throw new Error('No usable soldier mesh in GLB');
+        soldierTemplate=gltf.scene;soldierClips=gltf.animations||[];
+        settled=true;clearTimeout(timeout);setSoldierStatus('RIGGED 3D SOLDIER READY');
+        for(const a of [...enemies,...friends])replaceSoldierBody(a);
+      }catch(error){fail(error)}
+    },undefined,fail);
+  }catch(error){fail(error)}
 }
 function replaceSoldierBody(a){
   if(!soldierTemplate||a.dead||a.importedBody)return;
-  let root=cloneSkeleton(soldierTemplate);
-  // Normalize wildly varying imported model scales to human height (2.2 world units).
-  const bbox=new THREE.Box3().setFromObject(root),size=bbox.getSize(new THREE.Vector3());
-  if(size.y<.001)return;
-  const scale=2.18/size.y;root.scale.multiplyScalar(scale);
-  const centered=new THREE.Box3().setFromObject(root);
-  root.position.set(-(centered.min.x+centered.max.x)/2,-centered.min.y,-(centered.min.z+centered.max.z)/2);
-  a.mesh.add(root);a.importedBody=root;
-  // Keep invisible legacy raycast hitboxes to preserve shooting/headshot detection.
-  a.mesh.traverse(o=>{if(o.isMesh&&!root.getObjectById(o.id)){if(o===a.head||o===a.helmet||o.userData?.actor||o.parent!==root){
-    const old=o.material;
-    if(old && !Array.isArray(old)){let hidden=old.clone();hidden.colorWrite=false;o.material=hidden;temporaryMaterials.push(hidden)}
-  }}});
-  if(soldierClips.length){
-    const mixer=new THREE.AnimationMixer(root);
-    const preferred=soldierClips.find(c=>/walk|run|jog/i.test(c.name))||soldierClips.find(c=>/idle/i.test(c.name))||soldierClips[0];
-    mixer.clipAction(preferred).play();a.mixer=mixer;mixers.add(mixer);
+  let root,mixer;const hidden=[];
+  try{
+    root=cloneSkeleton(soldierTemplate);
+    if(!usableSoldierModel(root))throw new Error('Soldier clone has no usable mesh');
+    const size=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+    root.scale.multiplyScalar(2.18/size.y);
+    const centered=new THREE.Box3().setFromObject(root);
+    root.position.set(-(centered.min.x+centered.max.x)/2,-centered.min.y,-(centered.min.z+centered.max.z)/2);
+    // Collect only existing procedural meshes; their raycast hitboxes remain active.
+    a.mesh.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)){
+      const original=o.material,material=original.clone();material.colorWrite=false;material.depthWrite=false;
+      hidden.push({mesh:o,original,material});
+    }});
+    if(soldierClips.length){
+      mixer=new THREE.AnimationMixer(root);
+      const preferred=soldierClips.find(c=>/walk|run|jog/i.test(c.name))||soldierClips.find(c=>/idle/i.test(c.name))||soldierClips[0];
+      mixer.clipAction(preferred).play();
+    }
+    a.mesh.add(root);a.importedBody=root;
+    for(const h of hidden)h.mesh.material=h.material;
+    a.hiddenMaterials=hidden;
+    if(mixer){a.mixer=mixer;mixers.add(mixer)}
+  }catch(error){
+    // A failed conversion leaves the original visible, raycastable fallback untouched.
+    for(const h of hidden){h.mesh.material=h.original;h.material.dispose()}
+    if(mixer){mixer.stopAllAction();mixers.delete(mixer);mixer.uncacheRoot(root)}
+    if(root?.parent)root.parent.remove(root);
+    a.importedBody=null;a.mixer=null;a.hiddenMaterials=[];
+    soldierTemplate=null;soldierClips=[];
+    console.warn('Soldier conversion failed, keeping fallback:',error);
+    setSoldierStatus('3D MODEL UNAVAILABLE · FALLBACK ACTIVE');
   }
 }
 
@@ -77,7 +110,12 @@ function orb(parent,r,x,y,z,color){let m=new THREE.Mesh(geomSphere(r),material(c
 function group(parent,x=0,y=0,z=0){let g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g}
 function solid(m){blockers.push(m);return m}
 function registerActor(actor){actor.mesh.traverse(o=>{if(o.isMesh){o.userData.actor=actor;shootables.push(o)}})}
-function unregisterActor(actor){actor.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i!==-1)shootables.splice(i,1)}});if(actor.mesh.parent)actor.mesh.parent.remove(actor.mesh)}
+function unregisterActor(actor){
+  if(actor.mixer){actor.mixer.stopAllAction();mixers.delete(actor.mixer);if(actor.importedBody)actor.mixer.uncacheRoot(actor.importedBody);actor.mixer=null}
+  for(const h of actor.hiddenMaterials||[]){h.mesh.material=h.original;h.material.dispose()}actor.hiddenMaterials=[];
+  actor.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i!==-1)shootables.splice(i,1)}});
+  if(actor.mesh.parent)actor.mesh.parent.remove(actor.mesh)
+}
 const gray=()=>rand(.7,1.1);
 // Locally generated tiled textures: no cross-origin texture URLs.
 const surfaces={};
@@ -125,7 +163,7 @@ function makeBarricade(x,z,theme,rot=0){const g=group(worldRoot,x,0,z);g.rotatio
 function makeCrate(x,z,theme){let g=group(worldRoot,x,0,z),r=rand(.9,1.4);g.rotation.y=rand(0,TAU);box(g,r,r,r,0,r/2,0,0x655640);for(let side of [-1,1]){box(g,r,.09,.09,0,r*.22,side*r*.51,0xa58f64);box(g,r,.09,.09,0,r*.74,side*r*.51,0xa58f64);box(g,.09,r,.09,side*r*.46,r/2,r*.51,0x392f25)}obstacles.push({x,z,r:r*.52});return g}
 function makeGrass(theme){const n=isTouch?230:510,geo=new THREE.PlaneGeometry(.16,rand(.3,.9)),mat=new THREE.MeshStandardMaterial({color:theatre==='eastern'?0x92958c:theatre==='africa'?0x89825a:0x506b48,side:THREE.DoubleSide,transparent:true,opacity:.85});const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;let q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();for(let i=0;i<n;i++){let x=rand(-100,100),z=rand(-100,100),a=rand(0,TAU);if(Math.abs(x)<7||Math.abs(z)<6){x+=x<0?-9:9;z+=z<0?-7:7}v.set(x,.18,z);q.setFromEuler(new THREE.Euler(-rand(.04,.28),a,0));sc.set(rand(.8,1.5),rand(.75,2),1);sampleMat.compose(v,q,sc);m.setMatrixAt(i,sampleMat)}m.instanceMatrix.needsUpdate=true;worldRoot.add(m)}
 function makeWire(x,z,len=9){const g=group(worldRoot,x,0,z);for(let i=0;i<=len;i+=2)box(g,.12,1.3,.12,i-len/2,.65,0,0x747875);for(let j=0;j<3;j++)box(g,len,.025,.025,0,.25+j*.38,0,0x81817c);return g}
-function makeWorld(){for(const a of [...enemies,...friends]){if(a.mixer){a.mixer.stopAllAction();mixers.delete(a.mixer)}}for(let a of [...enemies,...friends,...tanks,...planes])unregisterActor(a);enemies=[];friends=[];tanks=[];planes=[];shots=[];for(let e of effects){if(e.mesh?.parent)e.mesh.parent.remove(e.mesh);if(e.dispose)e.mesh.material?.dispose?.()}effects=[];shootables=[];blockers=[];obstacles=[];worldMeshes=[];while(worldRoot.children.length){let o=worldRoot.children[0];worldRoot.remove(o);o.traverse?.(x=>{if(x.geometry&&!Array.from(geoms.values()).includes(x.geometry))x.geometry.dispose();if(x.material&&!Array.from(mats.values()).includes(x.material)&&x.material!==ground?.material){if(Array.isArray(x.material))x.material.forEach(m=>m.dispose());else x.material.dispose()}})}if(textureGround)textureGround.dispose();if(ground?.material)ground.material.dispose();let theme=THEATRES[theatre];makeCanvasFog(theme);groundPlane(theme);box(worldRoot,8,.02,360,0,.018,0,theme.road);box(worldRoot,360,.02,8,0,.021,0,theme.road);for(let i=0;i<22;i++){let x=rand(-140,140),z=rand(-140,140);if(Math.abs(x)<28&&Math.abs(z)<28)continue;makeBuilding(x,z,theme,Math.random()<.4,rand(0,PI/2))}for(let i=0;i<48;i++){const x=rand(-130,130),z=rand(-130,130);if(Math.abs(x)<13&&Math.abs(z)<13)continue;const tooClose=obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2);if(!tooClose)makeTree(x,z,theme,theatre==='africa'?(i%4===0?'palm':'oak'):theatre==='eastern'?'pine':theatre==='pacific'?(i%3===0?'palm':'oak'):'oak')}for(let i=0;i<12;i++){let x=rand(-55,55),z=rand(-55,55);if(Math.abs(x)<8&&Math.abs(z)<8)continue;if(i%3===0)makeBarricade(x,z,theme,rand(0,TAU));else makeCrate(x,z,theme)}for(let i=0;i<15;i++){let x=rand(-70,70),z=rand(-70,70);if(Math.hypot(x,z)>14)makeCrater(x,z,rand(1,2.8),theme)}for(let i=0;i<8;i++)makeWire(rand(-60,60),rand(-60,60),randi(5,11));makeGrass(theme);for(let i=0;i<8;i++){let a=rand(0,TAU),d=rand(12,26);makeBarricade(Math.sin(a)*d,Math.cos(a)*d,theme,a)}
+function makeWorld(){for(let a of [...enemies,...friends,...tanks,...planes])unregisterActor(a);enemies=[];friends=[];tanks=[];planes=[];for(const shot of shots){if(shot.mesh?.parent)shot.mesh.parent.remove(shot.mesh)}shots=[];for(let e of effects){if(e.mesh?.parent)e.mesh.parent.remove(e.mesh);if(e.dispose)e.mesh.material?.dispose?.()}effects=[];shootables=[];blockers=[];obstacles=[];worldMeshes=[];while(worldRoot.children.length){let o=worldRoot.children[0];worldRoot.remove(o);o.traverse?.(x=>{if(x.geometry&&!Array.from(geoms.values()).includes(x.geometry))x.geometry.dispose();if(x.material&&!Array.from(mats.values()).includes(x.material)&&x.material!==ground?.material){if(Array.isArray(x.material))x.material.forEach(m=>m.dispose());else x.material.dispose()}})}if(textureGround)textureGround.dispose();if(ground?.material)ground.material.dispose();let theme=THEATRES[theatre];makeCanvasFog(theme);groundPlane(theme);box(worldRoot,8,.02,360,0,.018,0,theme.road);box(worldRoot,360,.02,8,0,.021,0,theme.road);for(let i=0;i<22;i++){let x=rand(-140,140),z=rand(-140,140);if(Math.abs(x)<28&&Math.abs(z)<28)continue;makeBuilding(x,z,theme,Math.random()<.4,rand(0,PI/2))}for(let i=0;i<48;i++){const x=rand(-130,130),z=rand(-130,130);if(Math.abs(x)<13&&Math.abs(z)<13)continue;const tooClose=obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2);if(!tooClose)makeTree(x,z,theme,theatre==='africa'?(i%4===0?'palm':'oak'):theatre==='eastern'?'pine':theatre==='pacific'?(i%3===0?'palm':'oak'):'oak')}for(let i=0;i<12;i++){let x=rand(-55,55),z=rand(-55,55);if(Math.abs(x)<8&&Math.abs(z)<8)continue;if(i%3===0)makeBarricade(x,z,theme,rand(0,TAU));else makeCrate(x,z,theme)}for(let i=0;i<15;i++){let x=rand(-70,70),z=rand(-70,70);if(Math.hypot(x,z)>14)makeCrater(x,z,rand(1,2.8),theme)}for(let i=0;i<8;i++)makeWire(rand(-60,60),rand(-60,60),randi(5,11));makeGrass(theme);for(let i=0;i<8;i++){let a=rand(0,TAU),d=rand(12,26);makeBarricade(Math.sin(a)*d,Math.cos(a)*d,theme,a)}
  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(330,18,12),new THREE.MeshBasicMaterial({color:theme.sky,side:THREE.BackSide,fog:false}));worldRoot.add(skyDome);
 }
 function buildSoldier(ally=false){let t=THEATRES[theatre],g=group(worldRoot),uniform=ally?t.ally:t.enemy,boots=0x35352f,skin=choose([0xc8a47e,0xa78569,0x9d785a]),gear=ally?0x5a5e42:0x444a38;const legL=group(g,-.2,.67,0),legR=group(g,.2,.67,0);box(legL,.29,.94,.34,0,-.3,0,uniform);box(legR,.29,.94,.34,0,-.3,0,uniform);box(legL,.32,.23,.52,0,-.73,.08,boots);box(legR,.32,.23,.52,0,-.73,.08,boots);let torso=box(g,.87,.92,.49,0,1.4,0,uniform);box(g,.83,.18,.53,0,1.03,0,gear);box(g,.5,.67,.15,.03,1.38,.29,gear);box(g,.16,.9,.12,-.3,1.4,-.32,0x9e906b);const head=orb(g,.285,0,2.065,.035,skin);head.scale.set(1,.99,.88);const helmet=orb(g,.345,0,2.27,-.005,ally?0x666d55:0x444d43);helmet.scale.set(1,.58,1.08);cyl(g,.35,.35,.07,0,2.17,.01,ally?0x666d55:0x444d43);const leftArm=group(g,-.57,1.77,0),rightArm=group(g,.56,1.77,0);box(leftArm,.26,.78,.32,0,-.31,.12,uniform,1.05);box(rightArm,.26,.77,.32,0,-.3,.12,uniform,.91);box(g,.13,.13,1.75,.24,1.45,.72,0x33302a,.13);box(g,.2,.2,.6,.24,1.45,1.38,0x4c4336,.13);box(g,.25,.38,.35,0,1.5,-.4,gear);const shadow=new THREE.Mesh(new THREE.CircleGeometry(.7,14),new THREE.MeshBasicMaterial({color:0x11140e,transparent:true,opacity:.2,depthWrite:false}));shadow.rotation.x=-PI/2;shadow.position.y=.03;g.add(shadow);return {mesh:g,legs:[legL,legR],head,helmet,ally,health:ally?150:100,maxHp:ally?150:100,attackCD:rand(.5,2),speed:rand(1.25,2.15),strafe:Math.random()<.5?-1:1,phase:rand(0,TAU),flash:0,lastHit:0,type:'soldier',dead:false}}
@@ -182,7 +220,7 @@ function updatePlanes(delta){for(let i=planes.length-1;i>=0;i--){let p=planes[i]
  if(p.t>9){worldRoot.remove(p.mesh);planes.splice(i,1)}}}
 function updateAirBombs(delta){for(let i=effects.length-1;i>=0;i--){let a=effects[i];if(a.type==='airmarker'){a.ttl-=delta;if(a.ttl<=0){missileImpact(new THREE.Vector3(a.x,.1,a.z),11,a.enemy);effects.splice(i,1)}}}}
 function fireRocket(){if(theatre==='pacific'||theatre==='africa'){spawnPlane(false);return}announce('V-2 ROCKET ALERT','TAKE COVER — ROCKET INBOUND',3);let g=group(scene,player.x+rand(-28,28),75,player.z+rand(-28,28));cyl(g,.52,.52,7,0,0,0,0xc2c2b3);const cone=new THREE.Mesh(new THREE.ConeGeometry(.52,1.65,8),material(0xaaa9a3));cone.position.y=4.3;g.add(cone);let pos=g.position.clone();shots.push({type:'rocket',mesh:g,vel:new THREE.Vector3(0,-30,0),ttl:2.43,enemy:true})}
-function updateWave(delta){if(!gameRunning||paused||isDead)return;let alive=enemies.length+tanks.filter(t=>!t.ally).length;if(pendingSpawns>0){spawnTimer-=delta;if(spawnTimer<=0&&enemies.length<Math.min(18,6+round*2)){spawnSoldier(false);pendingSpawns--;spawnTimer=rand(.7,1.65)}}if(alive===0&&pendingSpawns<=0&&nextWaveAt===0){nextWaveAt=gameTime+5.1;let bonus=round*85;addPoints(bonus);player.hp=Math.min(100,player.hp+18);reserve=Math.min(gun.stock,reserve+gun.mag*2);grenadeCount=Math.min(3,grenadeCount+1);announce(`WAVE ${round} CLEARED`,`+${bonus} POINTS · RESUPPLIED · +18 HEALTH`,3.5);if(round>save.best){save.best=round;persist()}updateHud()}if(nextWaveAt>0&&gameTime>=nextWaveAt){nextWaveAt=0;startWave()}}
+function updateWave(delta){if(!gameRunning||paused||isDead)return;if(pendingSpawns>0){spawnTimer-=delta;if(spawnTimer<=0&&enemies.length<Math.min(18,6+round*2)){spawnSoldier(false);pendingSpawns--;spawnTimer=rand(.7,1.65)}}const alive=enemies.length+tanks.filter(t=>!t.ally).length;if(alive===0&&pendingSpawns<=0&&nextWaveAt===0){nextWaveAt=gameTime+5.1;let bonus=round*85;addPoints(bonus);player.hp=Math.min(100,player.hp+18);reserve=Math.min(gun.stock,reserve+gun.mag*2);grenadeCount=Math.min(3,grenadeCount+1);announce(`WAVE ${round} CLEARED`,`+${bonus} POINTS · RESUPPLIED · +18 HEALTH`,3.5);if(round>save.best){save.best=round;persist()}updateHud()}if(nextWaveAt>0&&gameTime>=nextWaveAt){nextWaveAt=0;startWave()}}
 function startWave(){round++;waveStarted=gameTime;pendingSpawns=4+round*2;spawnTimer=1;announText='';announce(`WAVE ${round}`,round===1?'ENEMY INFANTRY APPROACHING':'HOLD YOUR POSITION',2.6);if(round%3===0)spawnTank(false);if(round>=4&&round%4===0)spawnTank(false);if(round%3===2&&round>2)spawnTank(true);if(round%4===2)spawnPlane(true);if(round%5===0)spawnPlane(false);if(round>=6&&round%6===0)setTimeout(()=>{if(gameRunning&&!paused&&!isDead)fireRocket()},3500);if(round===1){spawnSoldier(true);spawnSoldier(true)}updateHud()}
 function updateHud(){if(!gameRunning)return;$('theatreHud').textContent=THEATRES[theatre].date;$('waveHud').textContent=`WAVE ${round}`;$('enemiesHud').textContent=`/ ${enemies.length+tanks.filter(t=>!t.ally).length+pendingSpawns} LEFT`;$('healthText').textContent=Math.max(0,Math.round(player.hp));$('healthBar').style.width=player.hp+'%';$('killsHud').textContent=`${killsThisRun} KILLS · ${grenadeCount} FRAG`;$('gunHud').textContent=gun.name.toUpperCase();$('gunDetail').textContent=`${gun.nation.toUpperCase()} · ${gun.klass.toUpperCase()}`;$('ammoHud').textContent=ammo;$('reserveHud').textContent=`/ ${reserve}`;$('creditsHud').textContent=`${save.credits} UNLOCK POINTS`}
 function buildGun(){if(viewGun)camera.remove(viewGun);viewGun=group(camera);const g=viewGun;colorizeWeapon(g,gun);viewGun.position.set(.41,-.45,-.77);viewGun.rotation.y=-.04}
@@ -198,7 +236,7 @@ function renderTheatres(){const node=$('theatres');node.innerHTML='';for(let [k,
 function renderArmoury(){const node=$('weaponGrid');node.innerHTML='';$('armCredit').textContent=`${save.credits} available points · Kills and cleared waves earn more points. Purchases are permanent.`;for(let w of WEAPONS){let unlocked=save.unlocked.includes(w.id),sel=save.selected===w.id,card=document.createElement('div');card.className='weaponItem'+(sel?' selected':'');let desc=document.createElement('div');desc.innerHTML=`<span class="region">${w.nation} · ${w.klass}</span><h3>${w.name}</h3><span class="detail">${w.mag}-round magazine · ${w.auto?'Automatic':'Semi / bolt action'}</span>`;let b=document.createElement('button');if(unlocked){b.textContent=sel?'✓ EQUIPPED':'EQUIP';b.disabled=sel;b.className='selectGun';b.onclick=()=>{equipGun(w);renderArmoury();refreshHome()}}else{b.textContent=`UNLOCK · ${w.cost} PTS`;b.disabled=save.credits<w.cost;b.onclick=()=>{if(save.credits<w.cost)return;save.credits-=w.cost;save.unlocked.push(w.id);persist();equipGun(w);renderArmoury();refreshHome()}}card.append(desc,b);node.append(card)}}
 function showArmoury(){armFromGame=gameRunning&&!isDead;$('armoury').classList.remove('hidden');if(armFromGame){paused=true;fireHeld=false;document.exitPointerLock?.()}renderArmoury()}
 function closeArmoury(){$('armoury').classList.add('hidden');if(armFromGame&&gameRunning&&!isDead){paused=false;lastFrame=performance.now()}armFromGame=false;refreshHome()}
-function beginGame(){if(!renderer){toast('GAME ENGINE NOT READY');return}gameRunning=true;paused=false;isDead=false;round=0;killsThisRun=0;gameTime=0;nextWaveAt=0;pendingSpawns=0;spawnTimer=0;fireHeld=false;adsHeld=false;shotAt=0;reloadDone=0;grenadeCount=3;player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};camera.position.set(0,1.77,0);camera.rotation.set(0,0,0);makeWorld();equipGun(gun,false);$('screen').classList.add('hidden');$('hud').classList.remove('hidden');if(isTouch)$('touch').classList.remove('hidden');$('pauseBtn').textContent='Ⅱ';$('killfeed').innerHTML='';startWave();updateHud()}
+function beginGame(){if(!renderer){toast('GAME ENGINE NOT READY');return}gameRunning=true;paused=false;isDead=false;round=0;killsThisRun=0;gameTime=0;nextWaveAt=0;pendingSpawns=0;spawnTimer=0;fireHeld=false;adsHeld=false;shotAt=0;reloadDone=0;grenadeCount=3;keys.clear();input.mx=input.my=input.lx=input.ly=0;input.stickPointer=input.lookPointer=null;input.gameFire=input.buttonSwap=false;input.prevButtons=[];$('nub').style.transform='translate(0,0)';damageOpacity=flashOpacity=cameraShake=weaponKick=0;toastUntil=announUntil=0;cssToast.classList.remove('show');$('announce').classList.remove('visible');$('damage').style.opacity=$('flash').style.opacity=0;player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};camera.position.set(0,1.77,0);camera.rotation.set(0,0,0);makeWorld();equipGun(gun,false);$('screen').classList.add('hidden');$('hud').classList.remove('hidden');if(isTouch)$('touch').classList.remove('hidden');$('pauseBtn').textContent='Ⅱ';$('killfeed').innerHTML='';startWave();updateHud()}
 function endGame(){isDead=true;gameRunning=false;paused=false;fireHeld=false;document.exitPointerLock?.();if(round>save.best){save.best=round;persist()}setTimeout(()=>{if(gameRunning)return;$('hud').classList.add('hidden');$('touch').classList.add('hidden');$('screen').classList.remove('hidden');$('deploy').textContent=`↻ REDEPLOY · WAVE ${round}`;refreshHome();toast(`FALLEN IN BATTLE · ${killsThisRun} KILLS`,4)},1600)}
 function pauseGame(){if(!gameRunning||isDead)return;paused=!paused;fireHeld=false;$('pauseBtn').textContent=paused?'▶':'Ⅱ';if(paused){announce('PAUSED','TAP ▶ TO RESUME',3600);document.exitPointerLock?.()}else{$('announce').classList.remove('visible');lastFrame=performance.now()}}
 const keys=new Set(),input={mx:0,my:0,lx:0,ly:0,stickPointer:null,lookPointer:null,lookX:0,lookY:0,gameFire:false,prevButtons:[],buttonSwap:false};
@@ -220,6 +258,5 @@ try{setupRenderer();renderTheatres();setupInputs();makeWorld();buildGun();camera
   throw err;
 }
 // Optional model loading must never block or invalidate the playable procedural soldiers.
-try{ $('modelStatus').textContent='LOADING SOLDIER MODEL'; loadSoldierModel(); }
-catch(error){console.warn('Optional soldier model unavailable:',error);soldierModelState='3D MODEL UNAVAILABLE · FALLBACK ACTIVE';$('modelStatus').textContent=soldierModelState;}
+setSoldierStatus('LOADING SOLDIER MODEL');loadSoldierModel();
 
