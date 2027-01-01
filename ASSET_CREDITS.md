@@ -52,3 +52,6 @@ Original procedural NPC navigation, hit/fall poses and HUD feedback; no new thir
 
 ## Part 1D.3 campaign weapon models
 Original procedural geometry and animation built in viewmodel.js, using the existing authored material palette and textures. Period-inspired visual variants (not verified historical replicas); no imported gun meshes or new third-party assets.
+
+## Part 1D.4 campaign enemy infantry
+Original procedural meshes and tileable camouflage texture (no museum images or external meshes embedded). Historical design references only: Australian War Memorial, Waffen SS M42 Spring-Autumn B camouflaged smock: https://www.awm.gov.au/collection/C106357 ; German M1942 steel helmet: https://www.awm.gov.au/collection/C108685. Neutral depiction of opposing WWII forces, without ideological emblems. Stylized approximation rather than museum-accurate reconstruction.

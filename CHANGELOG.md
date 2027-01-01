@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.4 Normandy enemy infantry
+- Campaign enemy only: original spring-pattern camouflage smock and cloth-covered steel helmet inspired by Waffen-SS M42 uniform, laced opening, leather ammunition pouches, subdued face features and boot folds.
+- Shared four-group skin geometry with a lower-detail Performance version. Original skeleton, hit proxies, AI, health, save format and legacy/friendly appearance unchanged.
+
 ## 2027-01-01 — Part 1D.3 Normandy campaign weapon graphics
 - Original campaign-only first-person weapon variants for all 15 armoury entries, distinct silhouettes, six cosmetic loading layouts and staged support-hand movement.
 - Sprint posture, muzzle-flash variation, capped shot smoke and campaign-only impact smoke; lower geometry/effects in Performance mode.

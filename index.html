@@ -58,7 +58,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1d3').then(() => {
+  import('./game.js?v=1d4').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });

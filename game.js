@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { buildNormandy, normandyBlocked, findNormandySpawn } from './normandy.js?v=1b1';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView } from './viewmodel.js?v=1d3';
-import { createNormandyInfantry, poseNormandyInfantry, disposeNormandyInfantry } from './infantry.js?v=1d2';
+import { createNormandyInfantry, poseNormandyInfantry, disposeNormandyInfantry } from './infantry.js?v=1d4';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
 const isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
 const controlSettings=readControlSettings({getItem:k=>localStorage.getItem(k)});
@@ -238,7 +238,7 @@ function buildLegacySoldier(ally=false){let t=THEATRES[theatre],g=group(worldRoo
 function buildSoldier(ally=false){
  if(theatre!=='normandy')return buildLegacySoldier(ally);
  try{
-  const model=createNormandyInfantry(ally,graphicsMode);worldRoot.add(model.mesh);
+  const model=createNormandyInfantry(ally,graphicsMode,activeMode==='campaign'&&!ally);worldRoot.add(model.mesh);
   // Identical health, speeds, attack timing and survival scoring to the legacy soldier.
   return {...model,normandySoldier:true,ally,health:ally?150:100,maxHp:ally?150:100,attackCD:rand(.5,2),speed:rand(1.25,2.15),strafe:Math.random()<.5?-1:1,phase:rand(0,TAU),flash:0,lastHit:0,type:'soldier',dead:false};
  }catch(error){
