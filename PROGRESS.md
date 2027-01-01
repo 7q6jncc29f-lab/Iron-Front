@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy complete (in development)
 
-**Current subtask:** 1B.3 — original first-person rifle, hands and effects
+**Current subtask:** 1B.3 follow-up — free armoury unlock and sample-based weapon audio
 
-**Status:** Part 1B.3 passed first-person, touch-layout, startup, survival, character/fallback and village regression checks. Private preview updated; physical device acceptance still pending. Part 1 is not released.
+**Status:** Audio and armoury follow-up passed focused sound/unlock tests, startup and survival regression. Private preview updated; physical device/audio acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -16,14 +16,16 @@
 - Part 1B.1 tested code commit: `6a4077521a3578625da235af1fba1498818eae92`. Pre-1B.1 rollback: `backup/part-1b1-c581356`.
 - Part 1B.2 tested code commit: `ea109813a61210b14c486fd2eab1159da33b97ac`; this progress record follows it. Pre-1B.2 rollback: `backup/part-1b2-1223a30`.
 - Part 1B.3 tested code commit: `3814d20ce93b3c810308d15dc1c2bb1a66b97e91`. Pre-1B.3 rollback: `backup/part-1b3-1ee7665`.
+- Armoury/audio tested code: `bf38e7b857e462c0f0820cc6a4ebbc3f77c7457c`; pre-audio rollback: `backup/pre-audio-895378d`.
 - Development branch: `codex/part-1a-baseline`.
 - Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Remote `backup/part-1a3-8126450` preserves the pre-correction checkpoint. Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
-- Main / production GitHub Pages remain unchanged.
+- This checkpoint did not modify main or production GitHub Pages. Main had independently advanced to `cd57911bb4abac55a01460cfda51a8567ed4b796` before this follow-up; no main merge was attempted.
 
 ## Playable development preview
 - Private owner-only preview requested by the user: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 - Site source commit: `ea2b9ac3e5286900027e5448ce0a18e9d4b89d5e` (Part 1B.2); seven application files plus eight textures matched tested code byte-for-byte. Deployment `appgdep_6b3796e329b4819194b9847c1ff8b394` returned succeeded at the same private preview URL and origin. Prior 1B.1 preview source commit `c199a6f4d1cf88592a4d1332a46178c09475994c` remains a rollback point.
 - Part 1B.3 Site source commit: `9275eaad15302b4006173c19d4926712aa22b792`; eight application files and eight Normandy textures matched tested code byte-for-byte. Deployment `appgdep_6b379df18b44819197f64fa8831f070a` succeeded at the same private preview URL.
+- Armoury/audio Site source `9b8f45a85be946f233204da69822745f281eba93`, deployment `appgdep_6b37cd7eb7248191b5368c6c2461d1af` succeeded at the same private URL. Nine application files and the eight Normandy textures plus six WAVs match the code checkpoint byte-for-byte.
 - Preview is a separate origin, so the old production site's browser-local progression does not transfer automatically. No production deployment or main merge. Preserve the same preview project for later accepted checkpoints.
 
 ## Part 1A.1 summary
@@ -79,6 +81,13 @@
 - All four startup unit tests, browser recovery/menu/armoury/pause, full survival, period-model geometry and proxy, local fallback, non-Normandy inherited GLB and failure regression, and village visual/layout tests passed. All eight textures loaded, 64 safe spawn samples, solid collider and raycast checks. Full render now counts both world/shadow and view pass (57 calls, 523,178 triangles in observed Balanced opening frame); old auto-reset counter was world-only and not directly comparable. Physical performance remains unmeasured.
 - Same private preview published, main unchanged. Visuals remain stylized and other firearms remain legacy placeholders.
 
+## Armoury and gunfire audio follow-up
+- Free permanent Unlock All Weapons button in the armoury (home and in-game). All 15 unlocks are persisted in the existing schema; credits and selection preserved. Existing individual purchase/equip flow retained. Added persistent SFX volume slider with 0% mute.
+- Six original non-musical game gunfire sound samples generated for this project, trimmed to individual one-shots, mono 32 kHz PCM16, normalized peaks .73–.80, fades removed residual tail noise. Total 171,144 bytes. Source provenance in ASSET_CREDITS.md. The sound profiles are stylized game audio, three broad families with two variants, not separate historically verified recordings for each weapon.
+- `audio.js`: prefetch local sounds; Web Audio context starts on interaction, sampler alternates variations and applies small playback-rate variation, master gain and output compressor; 18-voice cap, six remote voice cap, distance attenuation and pan, cached emergency sound if files fail. Existing explosion kept as cached synthetic effect; no music. Fire/ammo/reload timing and weapon damage unchanged.
+- Actual Chromium 131 touch portrait regression: all 15 unlocked without spending points; reload retained unlocks and volume; decoded all six actual WAV files; two rifle shots alternated samples; SMG and heavy weapon family selected correctly; actual ammo changed once per trigger; 0% mute suppressed sound, not fire. Blocked sound-file requests retained playable fallback. Startup unit tests 4/4, browser smoke and full survival/infantry/fallback tests passed. Audio duration, transients, peak, RMS and decoded playback checked; subjective listening on user's iPhone not independently verified.
+- Private preview updated successfully. Main untouched; no campaign changes in this checkpoint.
+
 ## Remaining / blockers
 - The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
@@ -86,7 +95,7 @@
 - Campaign mission, higher-fidelity characters, defeat/run animation, additional weapon visuals and further Normandy environment polish remain. Other theatre maps remain unchanged.
 
 ## Next exact action
-Request user feedback on the Part 1B.3 private preview. Next **Part 1C**: Normandy campaign gameplay loop (or further graphics polish if requested); do not start without user approval. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
+Continue toward Part 1C Normandy campaign gameplay loop or any specific visual/audio feedback in the latest private preview. The user has requested continuation without repeatedly asking them to say Go; keep discrete tested rollback checkpoints and do not merge main without authorization. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
 
 ## Rollback
-Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1B.3 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the armoury/audio follow-up code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
