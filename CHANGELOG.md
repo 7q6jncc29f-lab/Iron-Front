@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01 — Part 1A.3 mobile screenshot correction
+- Fixed oversized/floating imported soldiers: calibrated actual animated skinned geometry instead of cached static bounds; use an independent fitting group and conservative standing-cycle height.
+- Select exact standing idle/walk animations rather than the first crouched-walk clip, and transition according to actual movement.
+- Prevent the player and soldiers walking into each other; an overlapping actor can move away. Avoid division by zero during nearby strafing.
+- Extend browser regression with exact animated geometry measurements, animation selection, player clearance, and specific actor-mixer cleanup.
+- Show the 1A.3 test build label and version the module URL to distinguish the refreshed preview. No main deployment, asset replacement or map redesign.
+
 ## 2027-01-01 — Part 1A.2 survival baseline checkpoint
 - Fixed early wave clearance when the final enemy spawns into an empty field. Count enemies after spawning, not before.
 - Clear left-over projectile meshes, input and HUD effects on redeploy. Release soldier animation mixers and temporary hidden materials on removal.

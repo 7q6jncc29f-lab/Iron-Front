@@ -1,4 +1,4 @@
-IRON FRONT 1.0 — NORMANDY (Part 1A tested baseline checkpoint)
+IRON FRONT 1.0 — NORMANDY (Part 1A.3 tested baseline checkpoint)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
@@ -34,6 +34,6 @@ DEVELOPMENT CHECKS
 - `node --experimental-vm-modules --test tests/startup.test.cjs`
 - With Playwright and Chromium available: `node tests/browser-smoke.cjs`
 - The browser smoke test uses real Three.js and software WebGL; it intentionally blocks the engine and optional soldier model to verify recovery.
-- With Playwright and Chromium available: `node tests/survival-smoke.cjs`. This deterministic browser regression uses fixed-timestep game updates and a test-only fixture served locally (not included in production game.js). It covers wave progression, simulated input, reload, damage, defeat/redeploy, storage, and optional model success/failures.
+- With Playwright and Chromium available: `node tests/survival-smoke.cjs`. This deterministic browser regression uses fixed-timestep game updates and a test-only fixture served locally (not included in production game.js). It covers wave progression, simulated input, reload, damage, defeat/redeploy, storage, optional model success/failures, actual skinned animated height/grounding, standing pose selection and player–soldier clearance. Set `IRON_FRONT_MODEL_ONLY=1` to run just the model/fallback regression.
 - Physical iPhone and Xbox controller testing is still required; these tests are not equivalent to user playtesting.
 - See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.

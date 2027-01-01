@@ -17,7 +17,7 @@ const fixture = `
 renderer.setAnimationLoop(null);
 renderer.render(scene,camera);
 const realRender=renderer.render.bind(renderer);
-let previousProjectile=null;
+let previousProjectile=null,previousMixer=null;
 window.testGame={
   snapshot:()=>({round,pendingSpawns,alive:enemies.length,gameRunning,paused,ammo,reserve,reloadDone,grenadeCount,gameTime,nextWaveAt,player:{...player},save:JSON.parse(JSON.stringify(save)),killsThisRun,model:soldierModelState,imported:friends.filter(a=>a.importedBody).length+enemies.filter(a=>a.importedBody).length,mixers:mixers.size,hiddenWriteDisabled:[...friends,...enemies].filter(a=>a.importedBody).every(a=>a.hiddenMaterials?.length&&a.hiddenMaterials.every(h=>!h.material.colorWrite&&!h.material.depthWrite)),mixerTimes:[...mixers].map(m=>m.time),shots:shots.length,oldProjectileAttached:!!previousProjectile?.parent}),
   advance(seconds){ // Real game loop, fixed timestep; software-GPU drawing skipped during fast-forward.
@@ -31,6 +31,29 @@ window.testGame={
     for(const [i,a] of enemies.entries()){a.mesh.position.set(i===0?0:20+i*4,0,i===0?-5:30);a.speed=0;a.attackCD=1e6;a.strafe=0;}
     movePlayer(0);scene.updateMatrixWorld(true);
   },
+  inspectImported(){
+    scene.updateMatrixWorld(true);
+    return [...friends,...enemies].filter(a=>a.importedBody).map(a=>{
+      const root=a.importedBody; const box=new THREE.Box3().setFromObject(root,true);
+      const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()).sub(a.mesh.getWorldPosition(new THREE.Vector3()));
+      const ground=box.min.y-a.mesh.getWorldPosition(new THREE.Vector3()).y;
+      return {height:size.y,width:size.x,depth:size.z,ground,centerX:center.x,centerZ:center.z,scale:root.scale.toArray(),active:a.activeAction?.getClip().name,clips:a.mixer?._actions?.map(action=>action.getClip().name)||[]};
+    });
+  },
+  samplePoses(moving){
+    const samples=[];for(let i=0;i<8;i++){
+      for(const a of [...friends,...enemies])if(a.mixer){setSoldierAnimation(a,moving);a.mixer.update(.2)}
+      samples.push(...this.inspectImported());
+    }return samples;
+  },
+  closeSoldier(){
+    player.x=0;player.z=0;player.yaw=0;player.pitch=0;
+    for(const [i,a] of friends.entries()){a.mesh.position.set(i===0?0:30,0,i===0?-2.5:30);a.speed=0;a.attackCD=1e6;a.strafe=0;}
+    movePlayer(0);scene.updateMatrixWorld(true);
+  },
+  rememberEnemyMixer:()=>{previousMixer=enemies[0]?.mixer;},
+  previousMixerActive:()=>!!previousMixer&&mixers.has(previousMixer),
+  closeDistance:()=>Math.hypot(player.x-friends[0].mesh.position.x,player.z-friends[0].mesh.position.z),
   damagePlayer:n=>shotAtPlayer(n,'regression fixture'),
   rememberProjectile:()=>{previousProjectile=shots[0]?.mesh;},
 };`;
@@ -107,9 +130,12 @@ async function survival(browser,url){
 }
 async function models(browser,url){
   let g=await newGame(browser,url,'success');try{
-    await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('READY'),undefined,{timeout:30000});await g.page.locator('#deploy').click();let s=await snap(g.page);assert.equal(s.imported,2);assert.equal(s.mixers,2);assert.equal(s.hiddenWriteDisabled,true);await step(g.page,.2);s=await snap(g.page);assert.ok(s.mixerTimes.every(t=>t>0));await step(g.page,1);assert.ok((await snap(g.page)).alive>0);await g.page.evaluate(()=>testGame.arrange());const mixersBefore=(await snap(g.page)).mixers;await pressTrigger(g.page);assert.equal((await snap(g.page)).mixers,mixersBefore-1,'defeated soldier animation mixer removed');await g.page.evaluate(()=>testGame.render());assert.deepEqual(g.errors,[]);console.log('PASS: actual GLB parsed, imported soldiers animated, hitbox retained, mixer cleaned');
+    await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('READY'),undefined,{timeout:30000});await g.page.locator('#deploy').click();let s=await snap(g.page);assert.equal(s.imported,2);assert.equal(s.mixers,2);assert.equal(s.hiddenWriteDisabled,true);const initial=await g.page.evaluate(()=>testGame.inspectImported());assert.ok(initial.every(p=>p.height>=1.75&&p.height<=2.30&&Math.abs(p.ground)<.05&&p.active==='idle'),'model must be human-sized and grounded at spawn');
+    for(const moving of [false,true]){const poses=await g.page.evaluate(m=>testGame.samplePoses(m),moving);for(const p of poses){assert.ok(p.height>=1.6&&p.height<=2.45,`animated height out of range: ${JSON.stringify(p)}`);assert.ok(Math.abs(p.ground)<.3,`animation feet out of range: ${JSON.stringify(p)}`);assert.ok(Math.hypot(p.centerX,p.centerZ)<.75,`animation drifts away from original hitbox: ${JSON.stringify(p)}`);assert.equal(p.active,moving?'walk':'idle');}console.log(`PASS: ${moving?'walk':'idle'} animation ${Math.min(...poses.map(p=>p.height)).toFixed(2)}–${Math.max(...poses.map(p=>p.height)).toFixed(2)} units, grounded and centered`);}
+    await g.page.evaluate(()=>testGame.closeSoldier());await g.page.keyboard.down('w');await step(g.page,.65);await g.page.keyboard.up('w');const close=await g.page.evaluate(()=>testGame.closeDistance());assert.ok(close>=1.12&&close<1.6,`player walked into soldier: ${close}`);await g.page.keyboard.down('s');await step(g.page,.2);await g.page.keyboard.up('s');assert.ok(await g.page.evaluate(()=>testGame.closeDistance())>close,'player can back away from soldier');console.log('PASS: physical soldier clearance prevents camera overlap and player can back away');
+    await step(g.page,.2);s=await snap(g.page);assert.ok(s.mixerTimes.every(t=>t>0));await step(g.page,1);assert.ok((await snap(g.page)).alive>0);await g.page.evaluate(()=>testGame.arrange());const killsBefore=(await snap(g.page)).killsThisRun;await g.page.evaluate(()=>testGame.rememberEnemyMixer());assert.equal(await g.page.evaluate(()=>testGame.previousMixerActive()),true);await pressTrigger(g.page);assert.equal((await snap(g.page)).killsThisRun,killsBefore+1);assert.equal(await g.page.evaluate(()=>testGame.previousMixerActive()),false,'defeated soldier animation mixer removed');await g.page.evaluate(()=>testGame.render());assert.deepEqual(g.errors,[]);console.log('PASS: actual GLB parsed, imported soldiers animated, hitbox retained, mixer cleaned');
   }finally{await g.page.close();}
   g=await newGame(browser,url,'invalid');try{await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: structurally valid but empty glTF falls back');}finally{await g.page.close();}
   g=await newGame(browser,url,'stalled');try{await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).gameRunning,true);await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.releaseStalled();await g.page.waitForTimeout(1200);assert.match((await snap(g.page)).model,/FALLBACK ACTIVE/);assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: stalled optional model times out, late response does not interrupt deployment');}finally{await g.page.close();}
 }
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;await survival(browser,url);await models(browser,url);}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(!process.env.IRON_FRONT_MODEL_ONLY)await survival(browser,url);await models(browser,url);}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -18,7 +18,7 @@ import { THEATRES, WEAPONS } from './config.js';
 // Source: https://github.com/cktang88/3d-fps - modified BAMEN soldier (see README).
 // The game remains playable with existing generated hitboxes when the model cannot download.
 const SOLDIER_MODEL_URL='https://raw.githubusercontent.com/cktang88/3d-fps/main/public/assets/models/characters/soldier.glb';
-let soldierTemplate=null, soldierClips=[], soldierModelState='LOADING SOLDIER MODEL';
+let soldierTemplate=null, soldierClips=[], soldierFit=null, soldierModelState='LOADING SOLDIER MODEL';
 const mixers=new Set();
 const SOLDIER_MODEL_TIMEOUT_MS=10000;
 function setSoldierStatus(status){
@@ -29,8 +29,47 @@ function usableSoldierModel(root){
   if(!root)return false;
   let hasMesh=false;root.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position?.count>0)hasMesh=true});
   if(!hasMesh)return false;
-  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
+  root.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(root,true),size=bounds.getSize(new THREE.Vector3());
   return !bounds.isEmpty()&&[size.x,size.y,size.z].every(Number.isFinite)&&size.y>=.001;
+}
+function standingClips(clips){
+  // Exact standing clip names prevent accidentally selecting aim_crouch_walk.
+  const select=names=>names.map(name=>clips.find(c=>c.name.toLowerCase()===name)).find(Boolean);
+  return {idle:select(['idle','ready_idle','aim_idle']),walk:select(['walk','ready_walk','aim_walk','mocap_walk_f@1.1733'])};
+}
+function fitSoldierModel(template,clips){
+  // Measure the posed skinned geometry, not a cached unanimated bounding box.
+  // Fit once per downloaded rig: cloning soldiers uses the same calibrated wrapper.
+  const probe=cloneSkeleton(template),preferred=standingClips(clips);
+  const mixer=new THREE.AnimationMixer(probe);
+  const pose=preferred.idle||preferred.walk;
+  if(pose){mixer.clipAction(pose).play();mixer.update(0)}
+  probe.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(probe,true),size=bounds.getSize(new THREE.Vector3());
+  if(bounds.isEmpty()||!Number.isFinite(size.y)||size.y<.001)throw new Error('Invalid posed soldier dimensions');
+  // Sample both standing animation cycles once so the tallest animated pose, not just
+  // its first frame, fits the normal soldier's existing hitbox envelope.
+  let maxHeight=size.y;
+  for(const clip of new Set([preferred.idle,preferred.walk].filter(Boolean))){
+    mixer.stopAllAction();mixer.clipAction(clip).reset().play();
+    for(const fraction of [0,.2,.4,.6,.8]){
+      mixer.setTime(clip.duration*fraction);probe.updateMatrixWorld(true);
+      const height=new THREE.Box3().setFromObject(probe,true).getSize(new THREE.Vector3()).y;
+      if(!Number.isFinite(height)||height<.001)throw new Error('Invalid animated soldier dimensions');
+      maxHeight=Math.max(maxHeight,height);
+    }
+  }
+  const scale=2.18/maxHeight,center=bounds.getCenter(new THREE.Vector3());
+  mixer.stopAllAction();mixer.uncacheRoot(probe);
+  return {scale,offset:new THREE.Vector3(-center.x*scale,-bounds.min.y*scale,-center.z*scale),...preferred};
+}
+function setSoldierAnimation(actor,moving){
+  if(!actor.actions)return;
+  const next=moving?(actor.actions.walk||actor.actions.idle):(actor.actions.idle||actor.actions.walk);
+  if(!next||next===actor.activeAction)return;
+  if(actor.activeAction)actor.activeAction.fadeOut(.16);
+  next.reset().fadeIn(.16).play();actor.activeAction=next;
 }
 function loadSoldierModel(){
   let settled=false;
@@ -47,7 +86,7 @@ function loadSoldierModel(){
       if(settled)return;
       try{
         if(!usableSoldierModel(gltf?.scene))throw new Error('No usable soldier mesh in GLB');
-        soldierTemplate=gltf.scene;soldierClips=gltf.animations||[];
+        soldierClips=gltf.animations||[];soldierFit=fitSoldierModel(gltf.scene,soldierClips);soldierTemplate=gltf.scene;
         settled=true;clearTimeout(timeout);setSoldierStatus('RIGGED 3D SOLDIER READY');
         for(const a of [...enemies,...friends])replaceSoldierBody(a);
       }catch(error){fail(error)}
@@ -55,36 +94,32 @@ function loadSoldierModel(){
   }catch(error){fail(error)}
 }
 function replaceSoldierBody(a){
-  if(!soldierTemplate||a.dead||a.importedBody)return;
-  let root,mixer;const hidden=[];
+  if(!soldierTemplate||!soldierFit||a.dead||a.importedBody)return;
+  let root,wrapper,mixer,actions;const hidden=[];
   try{
     root=cloneSkeleton(soldierTemplate);
-    if(!usableSoldierModel(root))throw new Error('Soldier clone has no usable mesh');
-    const size=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
-    root.scale.multiplyScalar(2.18/size.y);
-    const centered=new THREE.Box3().setFromObject(root);
-    root.position.set(-(centered.min.x+centered.max.x)/2,-centered.min.y,-(centered.min.z+centered.max.z)/2);
+    wrapper=new THREE.Group();wrapper.add(root);wrapper.scale.setScalar(soldierFit.scale);wrapper.position.copy(soldierFit.offset);
     // Collect only existing procedural meshes; their raycast hitboxes remain active.
     a.mesh.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)){
       const original=o.material,material=original.clone();material.colorWrite=false;material.depthWrite=false;
       hidden.push({mesh:o,original,material});
     }});
-    if(soldierClips.length){
+    if(soldierFit.idle||soldierFit.walk){
       mixer=new THREE.AnimationMixer(root);
-      const preferred=soldierClips.find(c=>/walk|run|jog/i.test(c.name))||soldierClips.find(c=>/idle/i.test(c.name))||soldierClips[0];
-      mixer.clipAction(preferred).play();
+      actions={idle:soldierFit.idle?mixer.clipAction(soldierFit.idle):null,walk:soldierFit.walk?mixer.clipAction(soldierFit.walk):null};
+      (actions.idle||actions.walk).play();mixer.update(0);
     }
-    a.mesh.add(root);a.importedBody=root;
+    a.mesh.add(wrapper);a.importedBody=wrapper;
     for(const h of hidden)h.mesh.material=h.material;
     a.hiddenMaterials=hidden;
-    if(mixer){a.mixer=mixer;mixers.add(mixer)}
+    if(mixer){a.mixer=mixer;a.actions=actions;a.activeAction=actions.idle||actions.walk;mixers.add(mixer)}
   }catch(error){
     // A failed conversion leaves the original visible, raycastable fallback untouched.
     for(const h of hidden){h.mesh.material=h.original;h.material.dispose()}
     if(mixer){mixer.stopAllAction();mixers.delete(mixer);mixer.uncacheRoot(root)}
-    if(root?.parent)root.parent.remove(root);
-    a.importedBody=null;a.mixer=null;a.hiddenMaterials=[];
-    soldierTemplate=null;soldierClips=[];
+    if(wrapper?.parent)wrapper.parent.remove(wrapper);
+    a.importedBody=null;a.mixer=null;a.actions=null;a.activeAction=null;a.hiddenMaterials=[];
+    soldierTemplate=null;soldierClips=[];soldierFit=null;
     console.warn('Soldier conversion failed, keeping fallback:',error);
     setSoldierStatus('3D MODEL UNAVAILABLE · FALLBACK ACTIVE');
   }
@@ -111,7 +146,7 @@ function group(parent,x=0,y=0,z=0){let g=new THREE.Group();g.position.set(x,y,z)
 function solid(m){blockers.push(m);return m}
 function registerActor(actor){actor.mesh.traverse(o=>{if(o.isMesh){o.userData.actor=actor;shootables.push(o)}})}
 function unregisterActor(actor){
-  if(actor.mixer){actor.mixer.stopAllAction();mixers.delete(actor.mixer);if(actor.importedBody)actor.mixer.uncacheRoot(actor.importedBody);actor.mixer=null}
+  if(actor.mixer){actor.mixer.stopAllAction();mixers.delete(actor.mixer);actor.mixer.uncacheRoot(actor.mixer.getRoot());actor.mixer=null;actor.actions=null;actor.activeAction=null}
   for(const h of actor.hiddenMaterials||[]){h.mesh.material=h.original;h.material.dispose()}actor.hiddenMaterials=[];
   actor.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i!==-1)shootables.splice(i,1)}});
   if(actor.mesh.parent)actor.mesh.parent.remove(actor.mesh)
@@ -210,10 +245,23 @@ function shootShell(tank,targetX,targetZ){let dir=new THREE.Vector3(targetX-tank
 function updateTanks(delta){for(const a of tanks){if(a.dead)continue;let pos=a.mesh.position,enemy=a.ally?nearestEnemy(pos.x,pos.z):nearestAlly(pos.x,pos.z);let tx=enemy?enemy.mesh.position.x:player.x,tz=enemy?enemy.mesh.position.z:player.z;let dx=tx-pos.x,dz=tz-pos.z,d=Math.hypot(dx,dz);let want=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,want,delta*.7);if(d>30&&d<160){let step=delta*a.speed;if(!nearObstacle(pos.x+dx/d*step,pos.z+dz/d*step,2.2)){pos.x+=dx/d*step;pos.z+=dz/d*step}}a.turret.rotation.y=turnToward(a.turret.rotation.y,want-a.mesh.rotation.y,delta*1.2);a.attackCD-=delta;if(d<95&&a.attackCD<=0){a.attackCD=rand(4.5,8);shootShell(a,tx+rand(-4,4),tz+rand(-4,4))}}}
 function turnToward(from,to,max){let d=Math.atan2(Math.sin(to-from),Math.cos(to-from));return from+clamp(d,-max,max)}
 function nearObstacle(x,z,r=0.65){if(Math.abs(x)>132||Math.abs(z)>132)return true;for(let o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r+r)return true;return false}
-function updateSoldiers(delta){for(let a of [...enemies,...friends]){if(a.dead)continue;let ap=a.mesh.position;let target=a.ally?nearestEnemy(ap.x,ap.z):nearestAlly(ap.x,ap.z);let tx=target?target.mesh.position.x:player.x,tz=target?target.mesh.position.z:player.z;const dx=tx-ap.x,dz=tz-ap.z,d=Math.hypot(dx,dz),toward=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,toward,delta*2.4);a.attackCD-=delta;if(a.coverCycle===undefined){a.coverCycle=rand(0,TAU);a.coverShift=rand(.7,2.1)}a.coverCycle+=delta*a.coverShift;
+const SOLDIER_CLEARANCE=1.12;
+function entersSoldierSpace(x,z,nx,nz,otherX,otherZ){
+  const before=Math.hypot(x-otherX,z-otherZ),after=Math.hypot(nx-otherX,nz-otherZ);
+  // Allow an already-overlapping actor to move out rather than get stuck.
+  return after<SOLDIER_CLEARANCE&&after<before-1e-6;
+}
+function playerStepBlocked(x,z){
+  if(nearObstacle(x,z,.5))return true;
+  return [...enemies,...friends].some(a=>!a.dead&&entersSoldierSpace(player.x,player.z,x,z,a.mesh.position.x,a.mesh.position.z));
+}
+function soldierCanStep(a,x,z){
+  return !nearObstacle(x,z,.7)&&!entersSoldierSpace(a.mesh.position.x,a.mesh.position.z,x,z,player.x,player.z);
+}
+function updateSoldiers(delta){for(let a of [...enemies,...friends]){if(a.dead)continue;let ap=a.mesh.position;const oldX=ap.x,oldZ=ap.z;let target=a.ally?nearestEnemy(ap.x,ap.z):nearestAlly(ap.x,ap.z);let tx=target?target.mesh.position.x:player.x,tz=target?target.mesh.position.z:player.z;const dx=tx-ap.x,dz=tz-ap.z,d=Math.hypot(dx,dz),toward=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,toward,delta*2.4);a.attackCD-=delta;if(a.coverCycle===undefined){a.coverCycle=rand(0,TAU);a.coverShift=rand(.7,2.1)}a.coverCycle+=delta*a.coverShift;
  let hasCover=obstacles.some(o=>Math.hypot(o.x-ap.x,o.z-ap.z)<o.r+3.3);
  let move=a.ally?d>20:(d>18&&!hasCover||d>36);if(move&&d<180){let speed=delta*a.speed,mx=dx/Math.max(.01,d)*speed,mz=dz/Math.max(.01,d)*speed;
- if(!a.ally&&d<55){let weave=Math.sin(a.coverCycle)*.7;mx+=dz/Math.max(.01,d)*weave*speed;mz-=dx/Math.max(.01,d)*weave*speed;}if(!nearObstacle(ap.x+mx,ap.z+mz,.7)){ap.x+=mx;ap.z+=mz}else if(!nearObstacle(ap.x-mz,ap.z+mx,.7)){ap.x-=mz;ap.z+=mx}}else if(d<28){let speed=delta*.7*a.strafe;if(!nearObstacle(ap.x+dz/d*speed,ap.z-dx/d*speed,.7)){ap.x+=dz/d*speed;ap.z-=dx/d*speed}}a.phase+=delta*9;let bob=move?Math.sin(a.phase)*.11:.01;for(let i=0;i<2;i++)a.legs[i].rotation.x=move?Math.sin(a.phase+i*PI)*.42:0;a.mesh.position.y=bob*.4;
+ if(!a.ally&&d<55){let weave=Math.sin(a.coverCycle)*.7;mx+=dz/Math.max(.01,d)*weave*speed;mz-=dx/Math.max(.01,d)*weave*speed;}if(soldierCanStep(a,ap.x+mx,ap.z+mz)){ap.x+=mx;ap.z+=mz}else if(soldierCanStep(a,ap.x-mz,ap.z+mx)){ap.x-=mz;ap.z+=mx}}else if(d>.001&&d<28){let speed=delta*.7*a.strafe;if(soldierCanStep(a,ap.x+dz/d*speed,ap.z-dx/d*speed)){ap.x+=dz/d*speed;ap.z-=dx/d*speed}}setSoldierAnimation(a,Math.hypot(ap.x-oldX,ap.z-oldZ)>.0001);a.phase+=delta*9;let bob=move?Math.sin(a.phase)*.11:.01;for(let i=0;i<2;i++)a.legs[i].rotation.x=move?Math.sin(a.phase+i*PI)*.42:0;a.mesh.position.y=bob*.4;
  if(d<69&&a.attackCD<=0){a.attackCD=a.ally?rand(.65,1.8):rand(1.8,3.5);let start=new THREE.Vector3(ap.x,1.7,ap.z),end=new THREE.Vector3(tx+(Math.random()-.5)*2,1.4,tz+(Math.random()-.5)*2);muzzle(start,end,a.ally?0xe9dd92:0xff8a58);if(a.ally&&target){let chance=Math.max(.23,.66-d*.004);if(Math.random()<chance){if(target.type==='tank'){actorDamage(target,rand(4,12),'ally')}else{actorDamage(target,rand(22,55),'ally')}}}else if(!a.ally){let threat=Math.max(.06,.33-d*.0028)*(hasCover?.72:1);if(Math.random()<threat){shotAtPlayer(randi(3,8),a)}}}
  }}
 function updatePlanes(delta){for(let i=planes.length-1;i>=0;i--){let p=planes[i];p.t+=delta;let angle=p.angle;const dir=new THREE.Vector3(-Math.sin(angle),0,-Math.cos(angle));p.mesh.position.addScaledVector(dir,delta*41);p.mesh.position.y=35+Math.sin(p.t*1.4)*1.4;let d=distToPlayer(p.mesh.position.x,p.mesh.position.z);if(d<65&&!p.struck){p.struck=true;for(let n=0;n<3;n++){let target=p.ally?nearestEnemy(p.mesh.position.x,p.mesh.position.z):null,tx=target?target.mesh.position.x:player.x,tz=target?target.mesh.position.z:player.z;let x=tx+dir.x*(n-1)*6+rand(-5,5),z=tz+dir.z*(n-1)*6+rand(-5,5);let a={type:'airmarker',ttl:rand(.1,.6),enemy:!p.ally,x,z};effects.push(a);}}
@@ -248,7 +296,7 @@ function setupInputs(){window.addEventListener('keydown',e=>{if(['Space','ArrowU
  bindHold('fireBtn',()=>fireHeld=true,()=>fireHeld=false);bindHold('adsBtn',()=>adsHeld=true,()=>adsHeld=false);bindHold('reloadBtn',reload,()=>{});bindHold('swapBtn',switchGun,()=>{});bindHold('grenadeBtn',throwGrenade,()=>{});
  }
 function pollGamepad(delta){let ps=navigator.getGamepads?.()||[];const gp=Array.from(ps).find(p=>p&&p.connected);if(!gp){input.lx=input.ly=0;input.gameFire=false;return}let dead=v=>Math.abs(v)<.15?0:Math.sign(v)*(Math.abs(v)-.15)/.85;input.lx=dead(gp.axes[0]||0);input.ly=dead(gp.axes[1]||0);let rx=dead(gp.axes[2]||0),ry=dead(gp.axes[3]||0);aimDelta(rx*delta*530,ry*delta*530,.75);let press=i=>(gp.buttons[i]?.pressed||gp.buttons[i]?.value>.65)||false;input.gameFire=press(7);adsHeld=press(6)||keys.has('MouseRight');for(let i of [2,3,5,9]){let p=press(i);if(p&&!input.prevButtons[i]){if(i===2)reload();if(i===3)switchGun();if(i===5)throwGrenade();if(i===9)pauseGame()}input.prevButtons[i]=p}}
-function movePlayer(delta){let x=0,z=0;if(keys.has('KeyW')||keys.has('ArrowUp'))z-=1;if(keys.has('KeyS')||keys.has('ArrowDown'))z+=1;if(keys.has('KeyA')||keys.has('ArrowLeft'))x-=1;if(keys.has('KeyD')||keys.has('ArrowRight'))x+=1;x+=input.mx+input.lx;z+=input.my+input.ly;let mag=Math.hypot(x,z);if(mag>1){x/=mag;z/=mag}let sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');let speed=sprint?10:6.1;const dx=(Math.cos(player.yaw)*x+Math.sin(player.yaw)*z)*speed*delta,dz=(-Math.sin(player.yaw)*x+Math.cos(player.yaw)*z)*speed*delta;if(!nearObstacle(player.x+dx,player.z,.5))player.x+=dx;if(!nearObstacle(player.x,player.z+dz,.5))player.z+=dz;player.speed=mag;player.step+=delta*mag*(sprint?14:10);camera.position.set(player.x,1.77+Math.sin(player.step)*mag*.042,player.z);camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;camera.fov+=((adsHeld?51:77)-camera.fov)*Math.min(1,delta*10);camera.updateProjectionMatrix();weaponKick=Math.max(0,weaponKick-delta*.9);if(viewGun){viewGun.position.x+=( (adsHeld?.09:.41)-viewGun.position.x)*Math.min(1,delta*12);viewGun.position.y+=( (adsHeld?-.37:-.45)-viewGun.position.y)*Math.min(1,delta*12);viewGun.position.z+=( (adsHeld?-.58:-.77)-viewGun.position.z)*Math.min(1,delta*12);viewGun.rotation.x=weaponKick+Math.sin(player.step)*mag*.015+(reloadDone>0?Math.sin(Math.max(0,Math.min(1,(reloadDone-gameTime)/Math.max(.1,gun.reload)))*PI)*.47:0)}}
+function movePlayer(delta){let x=0,z=0;if(keys.has('KeyW')||keys.has('ArrowUp'))z-=1;if(keys.has('KeyS')||keys.has('ArrowDown'))z+=1;if(keys.has('KeyA')||keys.has('ArrowLeft'))x-=1;if(keys.has('KeyD')||keys.has('ArrowRight'))x+=1;x+=input.mx+input.lx;z+=input.my+input.ly;let mag=Math.hypot(x,z);if(mag>1){x/=mag;z/=mag}let sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');let speed=sprint?10:6.1;const dx=(Math.cos(player.yaw)*x+Math.sin(player.yaw)*z)*speed*delta,dz=(-Math.sin(player.yaw)*x+Math.cos(player.yaw)*z)*speed*delta;if(!playerStepBlocked(player.x+dx,player.z))player.x+=dx;if(!playerStepBlocked(player.x,player.z+dz))player.z+=dz;player.speed=mag;player.step+=delta*mag*(sprint?14:10);camera.position.set(player.x,1.77+Math.sin(player.step)*mag*.042,player.z);camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;camera.fov+=((adsHeld?51:77)-camera.fov)*Math.min(1,delta*10);camera.updateProjectionMatrix();weaponKick=Math.max(0,weaponKick-delta*.9);if(viewGun){viewGun.position.x+=( (adsHeld?.09:.41)-viewGun.position.x)*Math.min(1,delta*12);viewGun.position.y+=( (adsHeld?-.37:-.45)-viewGun.position.y)*Math.min(1,delta*12);viewGun.position.z+=( (adsHeld?-.58:-.77)-viewGun.position.z)*Math.min(1,delta*12);viewGun.rotation.x=weaponKick+Math.sin(player.step)*mag*.015+(reloadDone>0?Math.sin(Math.max(0,Math.min(1,(reloadDone-gameTime)/Math.max(.1,gun.reload)))*PI)*.47:0)}}
 function updateVisualHud(delta){damageOpacity=Math.max(0,damageOpacity-delta*.5);flashOpacity=Math.max(0,flashOpacity-delta*2.5);$('damage').style.opacity=damageOpacity;$('flash').style.opacity=flashOpacity;if(toastUntil&&gameTime>toastUntil)cssToast.classList.remove('show');if(gameTime>announUntil)$('announce').classList.remove('visible');$('statusHud').textContent=reloadDone>0?'RELOADING…':paused?'PAUSED':nextWaveAt>0?'NEXT WAVE IN '+Math.max(0,Math.ceil(nextWaveAt-gameTime))+'s':round%3===0?'ARMOURED CONTACT':'SURVIVE THE ASSAULT';}
 function loop(now){const delta=Math.min(.042,(now-lastFrame)/1000||.016);lastFrame=now;if(!renderer)return;if(gameRunning&&!paused&&!isDead){gameTime+=delta;pollGamepad(delta);movePlayer(delta);if(reloadDone>0&&gameTime>=reloadDone)completeReload();if(fireHeld||input.gameFire){if(gun.auto){shoot()}else if(!input.buttonSwap){shoot();input.buttonSwap=true}}else input.buttonSwap=false;for(const m of mixers)m.update(delta);updateSoldiers(delta);updateTanks(delta);updatePlanes(delta);updateAirBombs(delta);updateProjectiles(delta);updateEffects(delta);updateWave(delta);updateVisualHud(delta);if(Math.random()<.01)updateHud()}else{if(!gameRunning){updateEffects(delta)}else if(paused)pollGamepad(0)}if(cameraShake>0){camera.position.x+=rand(-cameraShake,cameraShake);camera.position.y+=rand(-cameraShake,cameraShake)*.25;cameraShake=Math.max(0,cameraShake-delta*.9)}renderer.render(scene,camera)}
 $('qualityBtn').addEventListener('click',chooseQuality);updateQuality();$('deploy').addEventListener('click',beginGame);$('openArm').addEventListener('click',showArmoury);$('closeArm').addEventListener('click',closeArmoury);$('pauseBtn').addEventListener('click',pauseGame);$('armBtn').addEventListener('click',showArmoury);
