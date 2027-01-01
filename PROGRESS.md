@@ -4,21 +4,22 @@
 
 **Current part:** Part 1 — Normandy complete (in development)
 
-**Current subtask:** 1A.2 — survival loop and optional-model resilience
+**Current subtask:** 1A.3 — mobile feedback: oversized imported soldier
 
-**Status:** Part 1A automated baseline gate passed. Part 1 is not released; the next subtask is 1B.1.
+**Status:** Part 1A automated baseline gate passed, including the screenshot correction. Physical re-test requested. Part 1 is not released; next subtask remains 1B.1.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
 - Part 1A.1 tested code: `a33346d0756d643d4ca1dd6dfc8b0cbe1862b5af`; prior checkpoint head `f1f4d963ecf6983fb17d62073495e1d3faae7ff6`.
-- Part 1A.2 tested code commit: `20fa16c98675f909a4ceeca9c255bd48eec36c82` (this progress record is a subsequent documentation commit).
+- Part 1A.2 tested code commit: `20fa16c98675f909a4ceeca9c255bd48eec36c82`; prior checkpoint head `8126450bee87e44327bd104db114450e7c13eaaa`.
+- Part 1A.3 tested code commit: `405116908280c612202410a5fd13303bc24b9282` (this progress record is the subsequent documentation commit).
 - Development branch: `codex/part-1a-baseline`.
-- Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
+- Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Remote `backup/part-1a3-8126450` preserves the pre-correction checkpoint. Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
 - Main / production GitHub Pages remain unchanged.
 
 ## Playable development preview
 - Private owner-only preview requested by the user: https://iron-front-development-preview.cloudypony131072.chatgpt.site
-- Site source commit: `aa4eb628f89b17e8a118def63a14408e009fbf14`; built from the five unchanged application files at the Part 1A.2 code checkpoint. Deployment returned succeeded.
+- Site source commit: `34e3eece1c96c6a58fd3fb8dac1dd3bce0e0e017`; built from the five application files matching the Part 1A.3 tested code. Deployment returned succeeded; same private preview URL and origin. Prior preview source commit `aa4eb628f89b17e8a118def63a14408e009fbf14` remains a rollback point.
 - Preview is a separate origin, so the old production site's browser-local progression does not transfer automatically. No production deployment or main merge. Preserve the same preview project for later accepted checkpoints.
 
 ## Part 1A.1 summary
@@ -40,8 +41,16 @@
 - `node --check game.js`, `node --check config.js`, `node --check tests/browser-smoke.cjs`, `node --check tests/survival-smoke.cjs`, `git diff --check`: passed.
 - Browser intercepted CDN requests and fulfilled pinned content fetched with curl due to sandbox network behavior. The real user environment must verify direct network loading.
 
+## Part 1A.3 — screenshot correction
+- User tested the private preview on iPhone and supplied a screenshot showing a very oversized, raised imported soldier relative to surroundings, with zero kills shown. Measured the inherited rig in actual Chromium: pre-fix precise skinned bounds were 12.51 units tall at spawn and 7.49 units after 0.2 seconds, while the original raycast hitbox was human-sized. The old imprecise bounds and first-match crouch-walk animation were the causes.
+- `game.js`: fit precise animated skinned geometry once per rig (sample exact standing idle and walk cycles), normalize an independent wrapper, keep fallback raycast hitboxes, switch standing idle/walk clips according to movement, remove camera overlap with player/actor clearance, permit movement out of overlap, guard zero-distance strafe. No new model or map; the inherited character is still a modern soldier, not period-correct.
+- `index.html`: 1A.3 label and versioned game module import so the refreshed build is identifiable.
+- Browser test: after correction, sampled idle height 2.15–2.17 units, walk height 2.15–2.39 units; grounded and centered within regression thresholds. Verified close-up player clearance and backing away. Actual imported GLB still animates and is hit by the existing raycast mechanics; tracked specific defeated soldier mixer cleanup independent of concurrent wave spawns.
+- Full survival regression passed (movement, aim, fire/hits/reload, six first-wave opponents, wave clearance and wave 2, defeat/redeploy/storage; actual rig, empty/blocked/stalled model fallback); startup four logic checks and actual Chromium blocked-engine, retry, menu, armoury, deploy/pause smoke passed again using the versioned import. Syntax and diff checks passed. Higher waves and physical corrected iPhone appearance/controller are not yet verified.
+- Existing preview updated successfully under same link. Main remains unchanged and browser save key/schema is preserved.
+
 ## Remaining / blockers
-- No physical iPhone Safari or Xbox controller test, actual user playthrough, sustained 30 FPS measurement, install/home-screen icon or resume/background test yet. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
+- The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
 - The inherited GLB depicts a modern soldier, not a WWII uniform. Independently verify license lineage before release/replacement.
 - Campaign mission and Normandy graphics/environment have not started. Other theatres remain unchanged.
@@ -50,4 +59,4 @@
 Start **Part 1B.1 — coherent Normandy village layout and collision** from this tested branch. Identify a small original map plan (roads, village core, hedgerows, rubble and spawn locations), implement only Normandy environment/layout changes, ensure spawn/collision safety and keep survival regression passing. Do not start Part 1B.2 or 1C until a tested checkpoint is recorded. Keep actual device checks for the Part 1D/1E acceptance gate.
 
 ## Rollback
-Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1A.2 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1A.3 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
