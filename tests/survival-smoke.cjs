@@ -17,20 +17,54 @@ const fixture = `
 renderer.setAnimationLoop(null);
 renderer.render(scene,camera);
 const realRender=renderer.render.bind(renderer);
-let previousProjectile=null,previousMixer=null;
+let previousProjectile=null,previousMixer=null,previousPeriod=null;
 window.testGame={
-  snapshot:()=>({round,pendingSpawns,alive:enemies.length,gameRunning,paused,ammo,reserve,reloadDone,grenadeCount,gameTime,nextWaveAt,player:{...player},save:JSON.parse(JSON.stringify(save)),killsThisRun,model:soldierModelState,imported:friends.filter(a=>a.importedBody).length+enemies.filter(a=>a.importedBody).length,mixers:mixers.size,hiddenWriteDisabled:[...friends,...enemies].filter(a=>a.importedBody).every(a=>a.hiddenMaterials?.length&&a.hiddenMaterials.every(h=>!h.material.colorWrite&&!h.material.depthWrite)),mixerTimes:[...mixers].map(m=>m.time),shots:shots.length,oldProjectileAttached:!!previousProjectile?.parent}),
+  snapshot:()=>({round,pendingSpawns,alive:enemies.length,gameRunning,paused,ammo,reserve,reloadDone,grenadeCount,gameTime,nextWaveAt,player:{...player},save:JSON.parse(JSON.stringify(save)),killsThisRun,model:theatre==='normandy'?normandyModelState:soldierModelState,period:[...friends,...enemies].filter(a=>a.periodRig).length,imported:friends.filter(a=>a.importedBody).length+enemies.filter(a=>a.importedBody).length,mixers:mixers.size,hiddenWriteDisabled:[...friends,...enemies].filter(a=>a.importedBody).every(a=>a.hiddenMaterials?.length&&a.hiddenMaterials.every(h=>!h.material.colorWrite&&!h.material.depthWrite)),mixerTimes:[...mixers].map(m=>m.time),shots:shots.length,oldProjectileAttached:!!previousProjectile?.parent}),
   advance(seconds){ // Real game loop, fixed timestep; software-GPU drawing skipped during fast-forward.
     renderer.render=()=>scene.updateMatrixWorld(true);
     try{for(let t=0;t<seconds-1e-8;){const step=Math.min(.04,seconds-t);loop(lastFrame+step*1000);t+=step;}}finally{renderer.render=realRender;}
   },
   render:()=>realRender(scene,camera),
   arrange(){ // Move existing actors to a controlled, obstruction-free test position.
-    player.x=0;player.z=0;player.yaw=0;player.pitch=Math.atan2(.295,5);
+    player.x=0;player.z=0;player.yaw=0;player.pitch=Math.atan2(theatre==='normandy'?.155:.295,5);
     for(const [i,a] of friends.entries()){a.mesh.position.set(30+i*4,0,30);a.speed=0;a.attackCD=1e6;a.strafe=0;}
-    for(const [i,a] of enemies.entries()){a.mesh.position.set(i===0?0:20+i*4,0,i===0?-5:30);a.speed=0;a.attackCD=1e6;a.strafe=0;}
+    for(const [i,a] of enemies.entries()){a.mesh.position.set(i===0?0:20+i*4,0,i===0?-5:30);a.speed=0;a.attackCD=1e6;a.strafe=0;a.mesh.rotation.y=0;if(a.periodRig)poseNormandyInfantry(a,0,false);}
     movePlayer(0);scene.updateMatrixWorld(true);
   },
+  inspectPeriod(){
+    scene.updateMatrixWorld(true);
+    return [...friends,...enemies].filter(a=>a.periodRig).map(a=>{
+      const r=a.periodRig;const box=new THREE.Box3().setFromObject(r.body,true);
+      const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()).sub(a.mesh.getWorldPosition(new THREE.Vector3()));
+      const localBox=new THREE.Box3();
+      // Actual posed skin vertices, not enlarged legacy hitbox bounds.
+      const inv=a.mesh.matrixWorld.clone().invert(),temp=new THREE.Vector3(),positions=r.body.geometry.attributes.position;
+      for(let i=0;i<positions.count;i++){r.body.getVertexPosition(i,temp).applyMatrix4(r.body.matrixWorld).applyMatrix4(inv);localBox.expandByPoint(temp);}
+      return {height:localBox.max.y-localBox.min.y,ground:localBox.min.y,width:localBox.max.x-localBox.min.x,centerX:center.x,centerZ:center.z,
+        pose:r.pose,gait:r.gait,aim:r.aim,phase:r.phase,bones:r.body.skeleton.bones.length,triangles:r.asset.triangles,groups:r.asset.groups,faction:r.asset.faction,
+        health:a.health,proxyCount:shootables.filter(o=>o.userData.actor===a&&o.userData.hitProxy).length,visualNotRaycast:!shootables.includes(r.body),sharesGeometry:([...friends,...enemies].filter(b=>b!==a&&b.ally===a.ally&&b.periodRig).every(b=>b.periodRig.body.geometry===r.body.geometry))};
+    });
+  },
+  samplePeriod(moving){
+    const frames=[];for(let i=0;i<8;i++){for(const a of [...friends,...enemies])if(a.periodRig)poseNormandyInfantry(a,.12,moving,moving?1.7:0);frames.push(...this.inspectPeriod())}return frames;
+  },
+  periodFixture(){
+    if(!enemies.length)spawnSoldier(false);
+    // These are existing real actors, moved for isolated screenshot and raycast checks.
+    const a=enemies[0],b=friends[0];for(const [i,f] of friends.entries())f.mesh.position.set(i===0?-.96:30,0,i===0?-3.3:30);
+    a.mesh.position.set(.96,0,-3.3);a.mesh.rotation.y=0;b.mesh.rotation.y=.08;
+    for(const f of [a,b]){f.speed=0;f.strafe=0;f.attackCD=1e6;poseNormandyInfantry(f,.5,false)}
+    player.x=0;player.z=0;player.yaw=0;player.pitch=-.14;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera);
+  },
+  periodAim(){for(const a of [enemies[0],friends[0]]){a.mesh.rotation.y=0;for(let i=0;i<5;i++)poseNormandyInfantry(a,.12,false,0,true)}scene.updateMatrixWorld(true);realRender(scene,camera);return this.inspectPeriod()},
+  periodTurn(angle){for(const a of [enemies[0],friends[0]])a.mesh.rotation.y=angle;scene.updateMatrixWorld(true);realRender(scene,camera)},
+  periodRay(){
+    this.arrange();const a=enemies[0],ray=new THREE.Raycaster();
+    const hitAt=y=>{ray.set(new THREE.Vector3(0,y,0),new THREE.Vector3(0,0,-1));const h=ray.intersectObjects([...shootables,...blockers],false)[0];return {actor:h?.object.userData.actor===a,head:h?.object===a.head||h?.object===a.helmet,name:h?.object.name}};
+    return {body:hitAt(1.4),head:hitAt(1.91),miss:hitAt(2.17)};
+  },
+  rememberPeriod(){previousPeriod=enemies[0]?.periodRig;},
+  previousPeriodActive(){return [...friends,...enemies].some(a=>a.periodRig===previousPeriod);},
   inspectImported(){
     scene.updateMatrixWorld(true);
     return [...friends,...enemies].filter(a=>a.importedBody).map(a=>{
@@ -88,6 +122,7 @@ async function newGame(browser,url,modelMode,options={}){
     let seed=71035;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   },options.quality||'performance');
   await page.route(`${cdn}**`,route=>process.env.IRON_FRONT_FETCH_CDN_WITH_CURL==='1'?route.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:body(route.request().url())}):route.continue());
+  if(options.periodFailure)await page.route('**/infantry.js*',route=>route.fulfill({status:200,contentType:'text/javascript',body:'export function createNormandyInfantry(){throw new Error("Injected character creation failure")} export function poseNormandyInfantry(){} export function disposeNormandyInfantry(){}'}));
   let stalled;
   await page.route(modelURL,async route=>{
     if(modelMode==='blocked')return route.abort();
@@ -108,8 +143,8 @@ async function pressTrigger(page){await setPad(page,neutral,[7]);await step(page
 async function survival(browser,url){
   const {page,errors}=await newGame(browser,url,'blocked');
   try{
-    await page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'));
-    await page.locator('#deploy').click();assert.equal((await snap(page)).round,1);assert.equal(await page.locator('#ammoHud').textContent(),'8');
+    await page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('NORMANDY INFANTRY READY'));
+    await page.locator('#deploy').click();assert.equal((await snap(page)).round,1);assert.equal((await snap(page)).period,2);assert.equal(await page.locator('#ammoHud').textContent(),'8');
     await page.keyboard.down('w');await step(page,.4);await page.keyboard.up('w');assert.ok((await snap(page)).player.z<-.5,'W moves the player');
     await setPad(page,[0,0,.8,0]);await step(page,.2);await setPad(page,neutral);assert.ok(Math.abs((await snap(page)).player.yaw)>.01,'simulated right stick changes aim');
     await page.locator('#pauseBtn').click();const time=(await snap(page)).gameTime;await step(page,.5);assert.equal((await snap(page)).gameTime,time);await page.locator('#pauseBtn').click();
@@ -138,13 +173,44 @@ async function survival(browser,url){
 }
 async function models(browser,url){
   let g=await newGame(browser,url,'success');try{
-    await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('READY'),undefined,{timeout:30000});await g.page.locator('#deploy').click();let s=await snap(g.page);assert.equal(s.imported,2);assert.equal(s.mixers,2);assert.equal(s.hiddenWriteDisabled,true);const initial=await g.page.evaluate(()=>testGame.inspectImported());assert.ok(initial.every(p=>p.height>=1.75&&p.height<=2.30&&Math.abs(p.ground)<.05&&p.active==='idle'),'model must be human-sized and grounded at spawn');
+    await g.page.locator('[data-theatre=eastern]').click();await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('READY'),undefined,{timeout:30000});await g.page.locator('#deploy').click();let s=await snap(g.page);assert.equal(s.imported,2);assert.equal(s.mixers,2);assert.equal(s.hiddenWriteDisabled,true);const initial=await g.page.evaluate(()=>testGame.inspectImported());assert.ok(initial.every(p=>p.height>=1.75&&p.height<=2.30&&Math.abs(p.ground)<.05&&p.active==='idle'),'model must be human-sized and grounded at spawn');
     for(const moving of [false,true]){const poses=await g.page.evaluate(m=>testGame.samplePoses(m),moving);for(const p of poses){assert.ok(p.height>=1.6&&p.height<=2.45,`animated height out of range: ${JSON.stringify(p)}`);assert.ok(Math.abs(p.ground)<.3,`animation feet out of range: ${JSON.stringify(p)}`);assert.ok(Math.hypot(p.centerX,p.centerZ)<.75,`animation drifts away from original hitbox: ${JSON.stringify(p)}`);assert.equal(p.active,moving?'walk':'idle');}console.log(`PASS: ${moving?'walk':'idle'} animation ${Math.min(...poses.map(p=>p.height)).toFixed(2)}–${Math.max(...poses.map(p=>p.height)).toFixed(2)} units, grounded and centered`);}
     await g.page.evaluate(()=>testGame.closeSoldier());await g.page.keyboard.down('w');await step(g.page,.65);await g.page.keyboard.up('w');const close=await g.page.evaluate(()=>testGame.closeDistance());assert.ok(close>=1.12&&close<1.6,`player walked into soldier: ${close}`);await g.page.keyboard.down('s');await step(g.page,.2);await g.page.keyboard.up('s');assert.ok(await g.page.evaluate(()=>testGame.closeDistance())>close,'player can back away from soldier');console.log('PASS: physical soldier clearance prevents camera overlap and player can back away');
     await step(g.page,.2);s=await snap(g.page);assert.ok(s.mixerTimes.every(t=>t>0));await step(g.page,1);assert.ok((await snap(g.page)).alive>0);await g.page.evaluate(()=>testGame.arrange());const killsBefore=(await snap(g.page)).killsThisRun;await g.page.evaluate(()=>testGame.rememberEnemyMixer());assert.equal(await g.page.evaluate(()=>testGame.previousMixerActive()),true);await pressTrigger(g.page);assert.equal((await snap(g.page)).killsThisRun,killsBefore+1);assert.equal(await g.page.evaluate(()=>testGame.previousMixerActive()),false,'defeated soldier animation mixer removed');await g.page.evaluate(()=>testGame.render());assert.deepEqual(g.errors,[]);console.log('PASS: actual GLB parsed, imported soldiers animated, hitbox retained, mixer cleaned');
   }finally{await g.page.close();}
-  g=await newGame(browser,url,'invalid');try{await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: structurally valid but empty glTF falls back');}finally{await g.page.close();}
-  g=await newGame(browser,url,'stalled');try{await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).gameRunning,true);await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.releaseStalled();await g.page.waitForTimeout(1200);assert.match((await snap(g.page)).model,/FALLBACK ACTIVE/);assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: stalled optional model times out, late response does not interrupt deployment');}finally{await g.page.close();}
+  g=await newGame(browser,url,'invalid');try{await g.page.locator('[data-theatre=eastern]').click();await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: structurally valid but empty glTF falls back');}finally{await g.page.close();}
+  g=await newGame(browser,url,'stalled');try{await g.page.locator('[data-theatre=eastern]').click();await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).gameRunning,true);await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.releaseStalled();await g.page.waitForTimeout(1200);assert.match((await snap(g.page)).model,/FALLBACK ACTIVE/);assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: stalled optional model times out, late response does not interrupt deployment');}finally{await g.page.close();}
+}
+async function periodModels(browser,url){
+  const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});
+  const consoleErrors=[],modelRequests=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/.test(m.text().toLowerCase()))consoleErrors.push(m.text())});page.on('request',r=>{if(r.url()===modelURL)modelRequests.push(r.url())});
+  try{
+    await page.locator('#deploy').click();assert.equal((await snap(page)).period,2);assert.deepEqual(modelRequests,[],'Normandy must not request the legacy model');
+    await page.evaluate(()=>testGame.periodFixture());
+    const initial=await page.evaluate(()=>testGame.inspectPeriod());console.log('INFANTRY',JSON.stringify(initial));
+    assert.equal(initial.length,3);assert.ok(initial.some(p=>p.faction==='US-style')&&initial.some(p=>p.faction==='German-style'));
+    for(const p of initial){assert.ok(p.height>=1.85&&p.height<=2.15&&Math.abs(p.ground)<.10,JSON.stringify(p));assert.equal(p.bones,16);assert.equal(p.groups,3);assert.ok(p.proxyCount>=10&&p.visualNotRaycast&&p.sharesGeometry);assert.ok(p.triangles<=20000);}
+    const poses=await page.evaluate(()=>testGame.samplePeriod(true));assert.ok(poses.some(p=>p.pose==='walk'));for(const p of poses){assert.ok(p.height>=1.75&&p.height<=2.2&&Math.abs(p.ground)<.14,JSON.stringify(p));}
+    const still=await page.evaluate(()=>testGame.samplePeriod(false));assert.ok(still.slice(-3).every(p=>p.pose==='idle'));
+    console.log('PASS: distinct local soldiers, shared 3-group rig, animated grounded skin geometry');
+    if(process.env.IRON_FRONT_SCREENSHOT_DIR){
+      await page.evaluate(()=>testGame.periodFixture());await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'infantry-front.png')});
+      const aimed=await page.evaluate(()=>testGame.periodAim());assert.ok(aimed.filter(p=>p.aim>.9).length>=2);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'infantry-aim.png')});await page.evaluate(()=>testGame.periodFixture());await page.evaluate(()=>testGame.periodTurn(Math.PI*.65));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'infantry-side.png')});
+      await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.periodFixture());await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'infantry-portrait.png')});
+    }
+    const hits=await page.evaluate(()=>testGame.periodRay());console.log('HIT PROXIES',JSON.stringify(hits));assert.ok(hits.body.actor&&!hits.body.head&&hits.head.actor&&hits.head.head&&!hits.miss.actor);
+    await page.evaluate(()=>testGame.closeSoldier());await page.keyboard.down('w');await step(page,.65);await page.keyboard.up('w');const close=await page.evaluate(()=>testGame.closeDistance());assert.ok(close>=1.12&&close<1.6);
+    await page.evaluate(()=>testGame.arrange());await page.evaluate(()=>testGame.rememberPeriod());await pressTrigger(page);assert.equal(await page.evaluate(()=>testGame.previousPeriodActive()),false);assert.equal((await snap(page)).killsThisRun,1);
+    assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);assert.deepEqual(modelRequests,[]);console.log('PASS: period model body/head raycasts, clearance, kill and disposal; no model downloads or errors');
+  }finally{await page.close();}
+}
+async function periodFallback(browser,url){
+  let g=await newGame(browser,url,'blocked',{periodFailure:true,quality:'performance'});try{
+    await g.page.locator('#deploy').click();const s=await snap(g.page);assert.equal(s.period,0);assert.equal(s.gameRunning,true);assert.match(s.model,/FALLBACK ACTIVE/);assert.deepEqual(g.errors,[]);console.log('PASS: injected local rig construction failure retains playable fallback');
+  }finally{await g.page.close();}
+  g=await newGame(browser,url,'blocked',{quality:'performance'});try{
+    await g.page.locator('#deploy').click();const v=await g.page.evaluate(()=>testGame.inspectPeriod());assert.equal(v.length,2);assert.ok(v.every(p=>p.triangles<11592&&p.groups===3));console.log('PASS: Performance-mode infantry triangle budget',v.map(p=>p.triangles));
+  }finally{await g.page.close();}
 }
 async function visuals(browser,url){const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});const consoleErrors=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/.test(m.text().toLowerCase()))consoleErrors.push(m.text())});try{
   await page.locator('#deploy').click();await page.waitForFunction(()=>{const v=testGame.inspectVillage();return v.textures.length===8&&v.textures.every(t=>t[1])},undefined,{timeout:30000});await page.evaluate(()=>testGame.view(0,0,0,0));let v=await page.evaluate(()=>testGame.inspectVillage());
@@ -152,4 +218,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else{if(!process.env.IRON_FRONT_MODEL_ONLY)await survival(browser,url);await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

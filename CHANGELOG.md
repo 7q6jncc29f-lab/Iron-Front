@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01 — Part 1B.2 local Normandy infantry
+- Replaced the inherited modern-looking Normandy character with an original shared weighted skeletal mesh, exposed faces, rounded helmets, tailored field uniforms, boot/gaiter silhouettes and period-inspired equipment. US-style friendly and grey-green German-style hostile appearances use the same rig.
+- Added in-place idle/walk, foot and hand articulation, held-prop aiming/recoil presentation; model movement is derived from actual position change. No survival damage, rates, score or controls changed.
+- Body and head hit proxies move with the posing skeleton. Geometry/materials shared by faction/quality, three material groups per actor; release per-instance skeleton and hit geometry on removal. Performance mode gets simplified geometry on deploy.
+- Normandy no longer depends on the external modern character model download. Local construction errors fall back to the original procedural character. Other theatres retain their existing optional legacy model and maps.
+- Added full browser regression coverage for the original infantry, local fallback, accurate head/body raycasts, motion, cleanup and rendering.
+
 ## 2027-01-01 — Part 1B.1 Normandy visual checkpoint
 - Replaced randomly scattered Normandy buildings with an authored village crossroads, 14 buildings including a church and a ruin, detailed pitched roofs, doors/windows, shutters, stone walls, hedgerows, grass, sandbags and crates.
 - Added eight local CC0 photo-material texture maps, atmospheric sky, distant hills and optional static shadows.

@@ -53,8 +53,8 @@ async function main() {
     assert.equal(await page.locator('#game canvas').count(), 1);
     assert.equal(await page.locator('#totalCredits').textContent(), '123');
     const icon = await page.request.get(new URL('icon.png', url).href); assert.equal(icon.status(), 200);
-    await page.waitForFunction(() => document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'));
-    console.log('PASS: retry loads actual Three.js, icon, five theatres, stored progress and procedural model fallback');
+    await page.waitForFunction(() => document.getElementById('modelStatus').textContent.includes('NORMANDY INFANTRY READY'));
+    console.log('PASS: retry loads actual Three.js, icon, five theatres, stored progress and local Normandy infantry');
     await page.locator('#openArm').click(); await page.locator('#armoury').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#weaponGrid .weaponItem').count(), 15);
     await page.locator('#closeArm').click();

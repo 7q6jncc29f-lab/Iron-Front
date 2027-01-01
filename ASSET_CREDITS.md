@@ -23,3 +23,14 @@ The following CC0 material textures were obtained from [Poly Haven](https://poly
 | grass-albedo.webp | https://polyhaven.com/a/leafy_grass |
 
 Village geometry, building details, original procedural sky, hedgerows, and the stylized first-person starter-rifle mesh/wood texture were authored for this project. No copied game geometry is used.
+
+## Part 1B.2 — original Normandy infantry
+
+`infantry.js` is an original project-authored character mesh, weighted skeleton, two low-detail period-inspired uniform appearances, procedural cloth material and in-place motion. No external model, texture, animation, protected game mesh, insignia or photo is embedded in the new infantry. The original modern GLB remains an optional legacy asset **only when selecting another theatre**; its existing attribution and redistribution verification caveat above remain applicable.
+
+General historical appearance references (not imported images or models):
+- U.S. Department of War, *Common Threads: Army* — European-theatre olive-drab clothing, steel helmet and canvas leggings: https://www.war.gov/Multimedia/Experience/Common-Threads/Common-Threads-Army/
+- Smithsonian National Museum of American History, M-1 helmet collection entry: https://americanhistory.si.edu/collections/object/nmah_1081287
+- Australian War Memorial, German 1942 pattern field-grey helmet collection entry: https://www.awm.gov.au/collection/C108685 (shape and period colour reference only; no political or unit markings used).
+
+A candidate downloadable rig was identified but no verified, dependable redistribution/download was available in the workspace; the author chose an original rig rather than importing uncertain assets. These character appearances are stylized approximations, not verified museum replicas.

@@ -1,0 +1,287 @@
+// IRON FRONT — original Normandy infantry mesh and in-place articulated animation.
+// A small shared, weighted mesh per uniform/quality; no downloaded character asset.
+// Period-inspired visual approximations, not reproductions of any existing game assets.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), Q=()=>new THREE.Quaternion(), DOWN=V(0,-1,0);
+const TAU=Math.PI*2, C=(v)=>new THREE.Color(v);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const palette={
+  us:{jacket:0x8b8968,pants:0x625e43,helmet:0x565d43,web:0x91835e,pouch:0x746a47,boot:0x493a2c,collar:0x73705a,skin:0xa78972,trim:0x5e5c42,leather:0x66513a,shirt:0x635b47},
+  german:{jacket:0x626d61,pants:0x536054,helmet:0x414e48,web:0x3d4037,pouch:0x4e4d3d,boot:0x302e2a,collar:0x45534b,skin:0xad8e76,trim:0x4d594e,leather:0x33352e,shirt:0x4d5047}
+};
+// Rest transforms are in metres in local +Z-facing coordinates. Mesh pieces
+// are generated in model space and assigned skeletal weights.
+const specs=[
+  ['pelvis',-1,0,.995,0],['chest',0,0,.285,0],['head',1,0,.425,.008],
+  ['leftThigh',0,-.137,-.025,0],['leftShin',3,0,-.440,0],['leftFoot',4,0,-.405,0],
+  ['rightThigh',0,.137,-.025,0],['rightShin',6,0,-.440,0],['rightFoot',7,0,-.405,0],
+  ['leftArm',1,-.254,.335,0],['leftForearm',9,0,-.285,0],['leftHand',10,0,-.275,0],
+  ['rightArm',1,.254,.335,0],['rightForearm',12,0,-.285,0],['rightHand',13,0,-.275,0],
+  ['heldProp',1,.238,.025,.200]
+];
+const rest=specs.map(([name,parent,x,y,z],i)=>V(x,y,z));
+const jointWorld=rest.map((p,i)=>{const v=p.clone();let parent=specs[i][1];while(parent>=0){v.add(rest[parent]);parent=specs[parent][1]}return v});
+const cache=new Map();
+let sharedMaterials,proxyMaterial,shadowMaterial,shadowGeometry;
+
+// Fine local cloth grain: no remotely hosted images. Texture appears only on cloth.
+function materials(){
+  if(sharedMaterials)return sharedMaterials;
+  const dim=128,data=new Uint8Array(dim*dim*4);let seed=401;
+  for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const n=(seed>>>24)/255,warp=(x%4===0?-.055:.015)+(y%4===0?-.04:0);
+    const v=Math.round(clamp(.89+n*.10+warp,.67,1)*255),i=(y*dim+x)*4;data.set([v,v,v,255],i);
+  }
+  const weave=new THREE.DataTexture(data,dim,dim);weave.colorSpace=THREE.SRGBColorSpace;weave.wrapS=weave.wrapT=THREE.RepeatWrapping;weave.magFilter=THREE.LinearFilter;weave.minFilter=THREE.LinearMipmapLinearFilter;weave.generateMipmaps=true;weave.anisotropy=4;weave.needsUpdate=true;
+  sharedMaterials=[
+    new THREE.MeshStandardMaterial({vertexColors:true,map:weave,roughness:.94,metalness:0}),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,metalness:0}),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.12})
+  ];
+  proxyMaterial=new THREE.MeshBasicMaterial({visible:false,colorWrite:false,depthWrite:false});
+  shadowMaterial=new THREE.MeshBasicMaterial({color:0x191c16,transparent:true,opacity:.21,depthWrite:false});
+  shadowGeometry=new THREE.CircleGeometry(.43,18);
+  return sharedMaterials;
+}
+function ringMesh(rings,segments,shape){
+  // Each [y, radiusX, radiusZ, centerX, centerZ, wrinkle] ring is closed.
+  // Deform the ring to make tailored silhouettes and folds, not simple cylinders.
+  const pos=[],uv=[],idx=[];
+  for(let j=0;j<rings.length;j++){
+    const [y,rx,rz,cx=0,cz=0,w=0]=rings[j];
+    for(let i=0;i<=segments;i++){
+      const a=TAU*i/segments,fx=Math.cos(a),fz=Math.sin(a),ripple=1+w*(.67*Math.sin(a*3+j*.65)+.33*Math.cos(a*7-j*1.2));
+      let p=V(cx+fx*rx*ripple,y,cz+fz*rz*ripple);if(shape)shape(p,a,j);pos.push(p.x,p.y,p.z);uv.push(i/segments,j/(rings.length-1));
+      if(j&&i){const q=j*(segments+1)+i;idx.push(q,q-1,q-segments-2,q,q-segments-2,q-segments-1);}
+    }
+  }
+  // The rings are ordered bottom to top; flip winding for outward normals.
+  for(let i=0;i<idx.length;i+=3){let t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function roundedBox(w,h,d,r=.03,segments=3){
+  const g=new THREE.BoxGeometry(w,h,d,segments,segments,segments),p=g.attributes.position;
+  const inner=V(Math.max(.001,w/2-r),Math.max(.001,h/2-r),Math.max(.001,d/2-r)),v=V(),c=V(),n=V();
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,-inner.x,inner.x),clamp(v.y,-inner.y,inner.y),clamp(v.z,-inner.z,inner.z));n.copy(v).sub(c).normalize().multiplyScalar(r);v.copy(c).add(n);p.setXYZ(i,v.x,v.y,v.z)}
+  g.computeVertexNormals();return g;
+}
+function buildGeometry(ally,quality){
+  const key=(ally?'us':'german')+':'+quality;if(cache.has(key))return cache.get(key);
+  materials();const p=palette[ally?'us':'german'],segments=quality==='performance'?12:20,faceSegments=quality==='performance'?14:24;
+  const batches=[[],[],[]];const rot=Q(),s=V(1,1,1),m=new THREE.Matrix4(),dummy=new THREE.Euler(),colored=C(0xffffff);
+  function add(g,category,color,bone,position,rotation=[0,0,0],scale=[1,1,1],blend=null){
+    // Assign contiguous skeletal vertex groups; blend jacket and trouser seam vertices.
+    rot.setFromEuler(dummy.set(...rotation));m.compose(V(...position),rot,s.set(...scale));g.applyMatrix4(m);
+    const pos=g.attributes.position,uv=g.attributes.uv,col=[],skin=[],weights=[],base=C(color);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      const n=Math.sin(x*147.1+y*72.3+z*99.6)*.5+.5;
+      const shade=category===0?.89+.105*n:category===1?.962+.038*n:.93+.07*n;
+      colored.copy(base).multiplyScalar(shade);col.push(colored.r,colored.g,colored.b);
+      let b=blend?clamp(blend.weight(x,y,z),0,1):0;skin.push(bone,blend?blend.bone:bone,0,0);weights.push(1-b,b,0,0);
+      if(category===0&&uv)uv.setXY(i,uv.getX(i)*5,uv.getY(i)*5);
+    }
+    g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skin,4));g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));batches[category].push(g);return g;
+  }
+  const at=(bone,x=0,y=0,z=0)=>jointWorld[bone].clone().add(V(x,y,z)).toArray();
+  const shape=(rings,color,bone,opts={})=>add(ringMesh(rings,opts.segments||segments,opts.shape),opts.cat??0,color,bone,at(bone,...(opts.offset||[0,0,0])),opts.rotation||[0,0,0],[1,1,1],opts.blend);
+  const box=(w,h,d,r,color,bone,x,y,z,rx=0,ry=0,rz=0,cat=0)=>add(roundedBox(w,h,d,r,quality==='performance'||Math.max(w,h,d)<.22?2:3),cat,color,bone,at(bone,x,y,z),[rx,ry,rz]);
+  const ell=(rx,ry,rz,color,bone,x,y,z,cat=1,ro=[0,0,0])=>add(new THREE.SphereGeometry(1,Math.max(rx,ry,rz)>.07?(quality==='performance'?10:14):8,Math.max(rx,ry,rz)>.07?(quality==='performance'?7:10):6),cat,color,bone,at(bone,x,y,z),ro,[rx,ry,rz]);
+  function link(a,b,width,depth,color,bone,cat=0){
+    const from=V(...a),to=V(...b),dir=to.clone().sub(from),mid=from.clone().add(to).multiplyScalar(.5),rotation=new THREE.Euler().setFromQuaternion(Q().setFromUnitVectors(V(0,1,0),dir.clone().normalize()));
+    add(roundedBox(width,dir.length()+.006,depth,Math.min(width,depth)*.35,2),cat,color,bone,at(bone,...mid.toArray()),rotation.toArray().slice(0,3));
+  }
+  // Tailored field jacket / tunic. Full shoulder, narrower waist, raised collar.
+  shape([
+    [ally?-.135:-.197,.17,.115,0,.003],[ally?-.122:-.184,.226,.147,0,.003,.012],[-.05,.236,.151,0,.002,.028],
+    [.038,.222,.145,0,.005,.035],[.104,.215,.140,0,.006,.04],[.16,.239,.149,0,.006,.026],
+    [.225,.265,.166,0,.008,.021],[.305,.284,.169,0,.003,.015],[.395,.279,.160,0,-.003,.030],
+    [.490,.268,.153,0,-.005,.022],[.554,.203,.128,0,-.004,.009],[.626,.101,.087,0,0],[.636,.003,.003]
+  ],p.jacket,0,{blend:{bone:1,weight:(x,y)=>clamp((y-1.10)/.31,0,1)}});
+  // Belt around the waist; individually rounded pockets, collar and central seam.
+  shape([[.044,.225,.153], [.052,.232,.161],[.112,.232,.162],[.119,.225,.152]],p.leather,0,{cat:2});
+  box(.082,.061,.02,.009,ally?0x8b825c:0x686a62,0,0,.082,.167,0,0,0,2);
+  box(.024,.323,.014,.005,p.trim,1,0,.046,.175,0,0,0,0);
+  for(let i=0;i<5;i++)ell(.012,.012,.007,ally?0x625a43:0x6e7063,1,.006,-.10+i*.070,.183,2);
+  ell(.078,.066,.073,p.skin,2,0,-.032,0,1);
+  shape([[.297,.102,.092,0,.009],[.328,.097,.087,0,.007],[.352,.084,.075,0,.005]],p.collar,1);
+  for(const sign of [-1,1]){
+    box(.122,.065,.055,.014,p.collar,1,sign*.065,.307,.104,-.28,sign*.19,sign*.47);
+    box(.14,.022,.09,.006,p.trim,1,sign*.19,.306,-.027,0,0,-sign*.16);
+    const px=sign*.135;
+    box(.145,.139,.034,.013,p.jacket,1,px,.105,.166,.04,0,sign*.025);
+    box(.153,.043,.041,.011,p.trim,1,px,.161,.172,.02,0,sign*.025);
+    ell(.008,.008,.005,p.leather,1,px,.146,.196,2);
+    if(!ally){
+      box(.166,.137,.035,.012,p.jacket,0,sign*.132,-.051,.145,0,0,sign*.04);
+      box(.172,.044,.039,.01,p.trim,0,sign*.132,.009,.151,0,0,sign*.04);
+    }
+    // Period-style canvas/leather suspenders and pouches, no modern plate carrier.
+    link([sign*.105,-.145,.164],[sign*.21,.314,.064],.035,.014,p.web,1,0);
+    link([sign*.14,-.157,-.147],[sign*.21,.313,-.073],.035,.014,p.web,1,0);
+    box(.102,.116,.079,.012,p.pouch,0,sign*.132,.063,.19);
+    box(.109,.043,.087,.009,p.web,0,sign*.132,.103,.194);
+    if(!ally)box(.070,.123,.072,.009,p.pouch,0,sign*.202,.055,.149,0,sign*.27,0);
+  }
+  // Haversack, rolled blanket, canteen/bread bag.
+  if(ally){
+    box(.285,.313,.131,.027,p.pouch,1,0,.058,-.198);
+    box(.305,.082,.151,.022,p.web,1,0,.19,-.199);
+    for(const side of [-1,1])link([side*.087,-.095,-.27],[side*.087,.196,-.274],.035,.013,p.web,1);
+    ell(.177,.051,.056,p.trim,1,0,.245,-.194,0);
+  }else{
+    box(.257,.195,.132,.025,p.pouch,0,-.069,.075,-.198,0,0,.12);
+    ell(.079,.177,.076,0x424d47,1,.102,.029,-.206,2,[0,0,-.11]);
+    link([.049,-.091,-.263],[.149,.177,-.260],.024,.015,p.web,1);
+  }
+  ell(.084,.112,.047,p.pouch,0,.219,.004,-.095,0,[0,0,-.12]);
+  ell(.033,.028,.033,p.leather,0,.218,.109,-.093,2);
+  // Trouser legs and articulated boot / gaiter geometry.
+  for(const [i,sign] of [[3,-1],[6,1]]){
+    shape([[-.446,.084,.080,0,0,.015],[-.40,.088,.085,0,.008,.045],[-.31,.092,.09,0,-.001,.040],[-.20,.107,.10,0,.002,.032],[-.10,.124,.123,0,-.005,.035],[.015,.127,.13,0,-.008,.012],[.055,.065,.065]],p.pants,i);
+    // Fold and cuff in the knee and calf region.
+    shape([[-.405,.065,.072,0,.012],[-.356,.076,.078,0,-.001,.06],[-.29,.079,.081,0,-.003,.072],[-.22,.086,.089,0,-.009,.052],[-.125,.096,.093,0,-.009,.038],[-.060,.087,.084,0,.002,.065],[.022,.086,.085,0,.007,.025]],p.pants,i+1);
+    if(ally){
+      shape([[-.401,.068,.074,0,.01],[-.367,.079,.085,0,.009,.016],[-.25,.083,.086,0,-.008,.032],[-.21,.084,.087,0,-.007],[ -.205,.082,.084]],p.web,i+1);
+      for(let j=0;j<4;j++)box(.012,.012,.041,.004,p.trim,i+1,sign*.062,-.25-j*.029,.041,0,sign*.24,0);
+    }else{
+      shape([[-.404,.075,.078],[-.358,.080,.083],[-.247,.081,.085],[-.219,.082,.086]],p.boot,i+1,{cat:2});
+    }
+    // Foot silhouette: raised heel, tapered rounded toe, thin dark sole.
+    box(.162,.036,.285,.017,0x302c27,i+2,0,-.101,.063,0,0,0,2);
+    box(.151,.087,.270,.034,p.boot,i+2,0,-.057,.068,0,0,0,2);
+    ell(.074,.061,.100,p.boot,i+2,0,-.009,.114,2);
+    ell(.072,.092,.078,p.boot,i+2,0,.016,.005,2);
+    if(ally)for(let j=0;j<3;j++)box(.08,.01,.018,.004,0x74604a,i+2,0,.030-j*.009,.037+j*.025,0,0,.06,1);
+  }
+  // Sleeves, elbows, closed cuff; small hands with a thumb silhouette.
+  for(const [i,sign] of [[9,-1],[12,1]]){
+    shape([[-.293,.068,.068,0,0,.025],[-.232,.078,.078,0,-.003,.063],[-.17,.088,.084,0,-.002,.062],[-.08,.098,.094,0,0,.027],[.03,.095,.096],[.075,.049,.053]],p.jacket,i);
+    shape([[-.275,.051,.055,0,0,.01],[-.242,.058,.060,0,0,.056],[-.17,.066,.067,0,-.004,.074],[-.095,.070,.070,0,-.009,.055],[.02,.070,.070]],p.jacket,i+1);
+    shape([[-.277,.054,.057],[-.243,.060,.062],[-.228,.057,.060]],p.trim,i+1);
+    ell(.048,.067,.040,p.skin,i+2,0,-.032,0,1);
+    ell(.026,.036,.025,p.skin,i+2,sign*.032,-.022,.024,1,[0,0,sign*.45]);
+    for(let k=0;k<3;k++)ell(.012,.026,.023,p.skin,i+2,-.026+k*.021,-.061,.017,1);
+  }
+  // Face: sculpted chin / cheek / brow / cranium, small ears and feature meshes.
+  // Front is +Z; eyes and nose are recessed/raised modestly, without a visor.
+  shape([
+    [.002,.045,.042,0,.017],[.019,.063,.065,0,.014],[.050,.093,.083,0,.012],
+    [.083,.105,.091,0,.007],[.120,.108,.096,0,.003],[.156,.105,.099,0,0],
+    [.194,.101,.095],[.224,.085,.081],[.247,.050,.052],[.255,.003,.003]
+  ],p.skin,2,{cat:1,segments:faceSegments,shape:(v,a,j)=>{
+    const front=Math.max(0,Math.sin(a));if(j===4)v.z-=front*.005;if(j===5)v.z-=front*.009;if(j===6)v.z+=front*.004;
+  }});
+  for(const side of [-1,1]){
+    ell(.019,.039,.024,0xa4856d,2,side*.104,.109,-.005,1);
+    ell(.008,.023,.015,0x8d7059,2,side*.116,.108,.001,1);
+    ell(.025,.009,.008,0x80705f,2,side*.050,.147,.087,1,[0,side*.27,side*.06]);
+    ell(.015,.0055,.006,0xb6b1a2,2,side*.049,.144,.096,1,[0,side*.22,0]);
+    ell(.0045,.0045,.0045,0x383c34,2,side*.049,.144,.102,1);
+    ell(.032,.007,.009,0x594e41,2,side*.05,.159,.087,1,[0,side*.2,-side*.035]);
+    ell(.032,.025,.015,p.skin,2,side*.061,.106,.075,1);
+  }
+  ell(.018,.043,.022,p.skin,2,0,.125,.099,1,[-.16,0,0]);
+  ell(.023,.017,.022,p.skin,2,0,.103,.116,1);
+  ell(.034,.009,.006,0x886a58,2,0,.070,.094,1);
+  ell(.026,.006,.009,0xcdac92,2,0,.059,.092,1);
+  // Distinct steel helmet silhouettes, brim, chin straps and scuffed rim.
+  const helmetRings=ally?[
+    [.164,.133,.146,0,.004],[.175,.151,.165,0,.006],[.190,.151,.162,0,.002],[.214,.139,.147],
+    [.254,.124,.133],[.288,.094,.099],[.310,.058,.064],[.319,.003,.003]
+  ]:[
+    [.116,.148,.151,0,-.004],[.127,.166,.167,0,-.007],[.165,.151,.155],[.197,.132,.141],
+    [.224,.131,.137],[.264,.112,.118],[.292,.075,.084],[.311,.003,.003]
+  ];
+  const helmetProfile=(v,a,j)=>{if(!ally&&j<3){const f=Math.sin(a);v.y+=.064*Math.max(0,f)-.018*Math.max(0,-f)}if(ally&&j<2)v.y+=.011*Math.sin(a)};
+  shape(helmetRings,p.helmet,2,{cat:2,shape:helmetProfile,segments:faceSegments});
+  shape(helmetRings.slice(0,2).map(([y,rx,rz,x,z])=>[y+.001,rx+.002,rz+.002,x,z]),ally?0x595c44:0x343e39,2,{cat:2,shape:helmetProfile,segments:faceSegments});
+  for(const sign of [-1,1]){
+    link([sign*.113,.166,.025],[sign*.075,.039,.056],.012,.008,p.leather,2,2);
+    ell(.009,.012,.005,0x797664,2,sign*.137,.175,.009,2);
+  }
+  link([-.075,.039,.056],[.075,.039,.056],.011,.008,p.leather,2,2);
+  // Stylized long-arm visual silhouette held across the body; game mechanics unchanged.
+  // This is not a functional/engineering model.
+  const stock=V(.238,.025,.200),front=V(-.435,.160,.395),direction=front.clone().sub(stock).normalize();
+  const grot=new THREE.Euler().setFromQuaternion(Q().setFromUnitVectors(V(0,0,1),direction));
+  function propAt(t,w,h,l,color,cat){const pt=stock.clone().addScaledVector(direction,t);add(roundedBox(w,h,l,Math.min(w,h,l)*.25,3),cat,color,15,at(1,...pt.toArray()),grot.toArray().slice(0,3));}
+  propAt(.115,.071,.092,.245,0x745139,1);propAt(.283,.062,.061,.193,0x3d4140,2);
+  propAt(.464,.053,.060,.258,0x765438,1);propAt(.672,.023,.024,.230,0x383e3b,2);
+  propAt(.535,.065,.063,.022,0x454846,2);propAt(.775,.029,.036,.024,0x414642,2);
+  // Merge pieces into 3 draw groups so even a wave of animated soldiers stays bounded.
+  const parts=batches.map(b=>{const joined=mergeGeometries(b,false);for(const g of b)g.dispose();return joined});
+  const geometry=mergeGeometries(parts,true);for(const g of parts)g.dispose();
+  geometry.computeBoundingSphere();geometry.computeBoundingBox();
+  const asset={geometry,triangles:geometry.index.count/3,faction:ally?'US-style':'German-style',groups:geometry.groups.length};
+  cache.set(key,asset);return asset;
+}
+function makeSkeleton(){
+  const bones=specs.map(([name,parent,x,y,z])=>{const b=new THREE.Bone();b.name=name;b.position.set(x,y,z);return b});
+  for(let i=0;i<bones.length;i++){const parent=specs[i][1];if(parent>=0)bones[parent].add(bones[i])}
+  return bones;
+}
+function ik(bones,index,goal,upper,lower,bias){
+  // Two-bone animation IK for visible feet and hands; pure rendering.
+  const a=bones[index],b=bones[index+1],target=goal.clone().sub(a.position),d=clamp(target.length(),.035,upper+lower-.002),dir=target.normalize();
+  let along=(upper*upper-lower*lower+d*d)/(2*d),off=Math.sqrt(Math.max(0,upper*upper-along*along));
+  const ortho=bias.clone().addScaledVector(dir,-bias.dot(dir)).normalize();
+  const joint=dir.clone().multiplyScalar(along).addScaledVector(ortho,off),end=dir.clone().multiplyScalar(d);
+  a.quaternion.setFromUnitVectors(DOWN,joint.clone().normalize());
+  const lowerQ=Q().setFromUnitVectors(DOWN,end.sub(joint).normalize());
+  b.quaternion.copy(a.quaternion).invert().multiply(lowerQ);
+  return a.quaternion.clone().multiply(b.quaternion);
+}
+export function poseNormandyInfantry(actor,delta,moving,speed=0,aiming=false){
+  const rig=actor.periodRig;if(!rig)return;
+  const smooth=1-Math.exp(-Math.max(0,delta)*10);
+  rig.gait+=( (moving?clamp(speed/1.8,.35,1):0)-rig.gait)*smooth;
+  rig.aim+=((aiming?1:0)-rig.aim)*smooth;
+  rig.phase+=Math.max(0,delta)*(3.2+Math.min(speed,2.5)*2.5);
+  rig.recoil=Math.max(0,rig.recoil-delta*4.5);
+  const b=rig.bones,amp=rig.gait,t=rig.phase;
+  b[0].position.set(.017*Math.sin(t)*amp,.995-.018*amp+Math.cos(t*2)*.012*amp,0);
+  b[0].rotation.set(-.015*amp,0,.017*Math.sin(t)*amp);
+  b[1].rotation.set(-.08*amp+rig.recoil*.08+Math.sin(t*2)*.006,.025*Math.sin(t)*amp,-.018*Math.sin(t)*amp);
+  b[2].rotation.set(.015*Math.sin(t*1.3)-b[1].rotation.x*.45,.024*Math.sin(t*.7),.012*Math.cos(t*.8));
+  for(const [index,side,offset] of [[3,-1,0],[6,1,Math.PI]]){
+    const cycle=t+offset,z=Math.cos(cycle)*.21*amp,lift=Math.max(0,Math.sin(cycle))*.115*amp;
+    const goal=V(side*.137,.125-b[0].position.y+lift,z);
+    const q=ik(b,index,goal,.440,.405,V(0,0,1));
+    b[index+2].quaternion.copy(q).invert().multiply(Q().setFromAxisAngle(V(1,0,0),Math.sin(cycle)*.16*amp));
+  }
+  const armSway=.008*Math.sin(t*2)*amp,aimYaw=1.27*rig.aim,propRot=Q().setFromAxisAngle(V(0,1,0),aimYaw);
+  b[15].position.copy(V(.238,.025,.200)).lerp(V(.17,.235,.065),rig.aim);b[15].quaternion.copy(propRot);
+  const ends=[[9,V(-.224,.125+armSway,.337),V(-.36,-1,-.16)],[12,V(.107,.052+armSway,.248),V(.36,-1,-.16)]];
+  for(const [index,end,bias] of ends){
+    const target=end.clone().sub(rest[15]).applyQuaternion(propRot).add(b[15].position);
+    const q=ik(b,index,target,.285,.275,bias);
+    b[index+2].quaternion.copy(q).invert().multiply(propRot).multiply(Q().setFromEuler(new THREE.Euler(-1.32,0,index===9?-.25:.25)));
+  }
+  rig.pose=rig.gait>.1?'walk':'idle';
+  // Boxes retained for the same head/body scoring semantics, attached to posed bones.
+  actor.mesh.updateMatrixWorld(true);
+}
+export function createNormandyInfantry(ally,quality='balanced'){
+  const asset=buildGeometry(ally,quality==='performance'?'performance':'balanced'),bones=makeSkeleton();
+  const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
+  body.frustumCulled=false;body.add(bones[0]);root.add(body);root.updateMatrixWorld(true);body.bind(new THREE.Skeleton(bones));
+  const proxy=(bone,w,h,d,x,y,z,name,round=false)=>{
+    const geometry=round?new THREE.SphereGeometry(1,12,8):new THREE.BoxGeometry(w,h,d);
+    const mesh=new THREE.Mesh(geometry,proxyMaterial);if(round)mesh.scale.set(w/2,h/2,d/2);mesh.position.set(x,y,z);mesh.name=name;mesh.visible=false;mesh.userData.hitProxy=true;bones[bone].add(mesh);return mesh;
+  };
+  const head=proxy(2,.216,.256,.212,0,.124,.006,'infantry head',true),helmet=proxy(2,.30,.19,.30,0,.224,0,'infantry helmet',true);
+  proxy(1,.53,.55,.34,0,.06,0,'chest');proxy(0,.43,.29,.32,0,.006,0,'waist');for(const i of [3,6]){proxy(i,.22,.43,.21,0,-.20,0,'thigh');proxy(i+1,.16,.40,.17,0,-.20,0,'shin');proxy(i+2,.16,.14,.25,0,-.04,.05,'boot')}for(const i of [9,12]){proxy(i,.18,.28,.18,0,-.12,0,'sleeve');proxy(i+1,.14,.27,.14,0,-.14,0,'forearm')}
+  const shadow=new THREE.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=.038;shadow.scale.y=.80;root.add(shadow);
+  const periodRig={body,bones,asset,gait:0,phase:0,recoil:0,aim:0,pose:'idle'};
+  const actor={mesh:root,head,helmet,periodRig};poseNormandyInfantry(actor,0,false);
+  return actor;
+}
+export function disposeNormandyInfantry(actor){
+  const rig=actor.periodRig;if(!rig)return;
+  actor.mesh.traverse(o=>{if(o.userData.hitProxy)o.geometry.dispose()});
+  rig.body.skeleton.dispose();actor.periodRig=null;
+}
