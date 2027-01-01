@@ -1,8 +1,11 @@
 # Iron Front — V2.0 Normandy development
 
-**Updated:** 1 January 2027  
-**Current part:** Part 1 — Normandy complete  
-**Current subtask:** 1A.1 — startup, path repair and baseline smoke test  
+**Updated:** 1 January 2027
+
+**Current part:** Part 1 — Normandy complete
+
+**Current subtask:** 1A.1 — startup, path repair and baseline smoke test
+
 **Status:** Tested checkpoint; Part 1A remains in progress. Part 1 is not released.
 
 ## Checkpoint
