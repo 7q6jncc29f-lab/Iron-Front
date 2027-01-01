@@ -1,13 +1,14 @@
-IRON FRONT — NORMANDY (Part 1B.3 audio and armoury preview)
+IRON FRONT — NORMANDY (Part 1C.1 campaign preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
 2. Open your existing GitHub Iron-Front repository.
-3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, audio.js, config.js, styles.css, icon.png and the assets directory in the same relative layout. Do not upload this checkpoint to production main until approved.
+3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, audio.js, campaign.js, config.js, styles.css, icon.png and the assets directory in the same relative layout. Do not upload this checkpoint to production main until approved.
 4. Commit only to the development branch for now. Main file MUST stay named index.html in the repository root.
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- New original fictional Normandy campaign, Hold the Crossroads: briefing and three difficulties, approach/defend/evacuate objectives, distance indicator, victory/defeat, restart/menu and persistent mission results. Survival remains selectable. First victory per run awards 250 points.
 - Working existing survival mechanics (weapons, waves, shooting, enemies, tanks, touch/gamepad input).
 - Original, locally generated Normandy infantry with shared weighted skeleton, period-inspired uniforms and helmet silhouettes, articulated walking, aiming and head/body hitboxes. Other theatres retain the optional imported legacy rig.
 - Original authored Normandy village with 14 buildings, textured stone/plaster/slate/cobblestone/grass, hedgerows, cloud sky, static shadows and safe actor spawning.
@@ -40,5 +41,6 @@ DEVELOPMENT CHECKS
 - With Playwright and Chromium available: `node tests/survival-smoke.cjs`. This deterministic browser regression uses fixed-timestep game updates and a test-only fixture served locally (not included in production game.js). It covers wave progression, simulated input, reload, damage, defeat/redeploy, storage, optional model success/failures, actual skinned animated height/grounding, standing pose selection and player–soldier clearance. Set `IRON_FRONT_MODEL_ONLY=1` to run just the non-Normandy legacy model/fallback regression; `IRON_FRONT_PERIOD_ONLY=1` for the Normandy infantry geometry, animation, proxy, rendering and local fallback checks.
 - Run the audio/armoury regression with `IRON_FRONT_AUDIO_ONLY=1 node tests/survival-smoke.cjs` (free unlock, persistence, six decoded WAVs, actual triggering, sound-family selection, mute and asset failure).
 - Run the first-person regression with `IRON_FRONT_VIEW_ONLY=1 node tests/survival-smoke.cjs` (overlay, aiming, reload, flash/smoke, swap and touch portrait). Run the Normandy visual/layout gate with `IRON_FRONT_VISUAL_ONLY=1 node tests/survival-smoke.cjs`; set `IRON_FRONT_SCREENSHOT_DIR` to capture rendered views in an existing directory.
+- Campaign logic: `node --test tests/campaign.test.cjs`. Actual browser mission regression: `IRON_FRONT_CAMPAIGN_ONLY=1 node tests/survival-smoke.cjs` (fixture-assisted shooting and route traversal, victory/defeat/restart, progression, survival and persistence). Difficulty adjusts enemy count; interactive training and device playtesting remain outstanding.
 - Physical iPhone and Xbox controller testing is still required; these tests are not equivalent to user playtesting.
 - See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.

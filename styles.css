@@ -53,3 +53,26 @@ h1{font-family:Impact,'Arial Narrow',system-ui,sans-serif;font-stretch:condensed
 .volumeLabel output{color:var(--gold);font-variant-numeric:tabular-nums}
 #sfxVolume{width:100%;accent-color:var(--gold);height:26px;margin:0;touch-action:pan-x}
 @media(max-width:450px){.armtools{grid-template-columns:1fr;gap:10px}}
+
+.modeTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:15px}
+.modeTabs button{min-height:56px;padding:10px 9px;text-align:left;background:#17262a;color:var(--white);border:1px solid #4c6262;letter-spacing:.05em;font-weight:800}
+.modeTabs button.active{background:#403b2c;border-color:var(--gold);color:var(--gold)}
+.modeTabs small{display:block;color:#b8c8c3;font-size:11px;font-weight:500;letter-spacing:0;margin-top:4px}
+#missionBrief{border-left:2px solid var(--gold);padding:12px 14px;background:#101b1e;margin-bottom:16px}
+.missionBriefTitle h2{font-size:21px;letter-spacing:.045em;margin:6px 0;color:#e8d4a6}
+.missionBriefTitle p{font-size:13px;line-height:1.45;color:#d6e0d9;margin:7px 0}
+.missionObjectives{padding-left:20px;color:#c1d0c9;font-size:12px;line-height:1.7;margin:9px 0}
+.missionSettings{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;color:#adbbb6;font-size:12px}
+.missionSettings label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:10px;font-weight:800;letter-spacing:.06em}
+#difficulty{background:#172629;border:1px solid #6e827d;color:#f5eedf;font-size:14px;padding:9px;min-height:40px;border-radius:0}
+#missionRecord{margin:10px 0 0;color:var(--gold)}
+#pausePanel,#resultPanel{position:fixed;inset:0;display:flex;justify-content:center;align-items:center;z-index:34;padding:15px;pointer-events:none}
+#resultPanel{background:#081214d9;z-index:42;pointer-events:auto}
+.runCard{display:flex;flex-direction:column;gap:8px;align-items:stretch;width:min(90vw,390px);max-height:90vh;overflow-y:auto;pointer-events:auto;background:#102024f7;border:1px solid #8b9d89;box-shadow:0 15px 55px #0008;padding:24px;text-align:center}
+.runCard h2{color:var(--gold);font:700 clamp(25px,6vw,39px) Impact,system-ui,sans-serif;letter-spacing:.08em;margin:4px 0 8px}
+.runCard p{margin:3px 0 9px;font-size:14px;color:#d3e0d8;line-height:1.4}
+.runCard button{flex:none;min-height:44px}
+#resultReward{color:var(--gold);font-weight:800}
+@media(max-height:490px){.runCard{padding:14px;gap:6px;max-height:85vh}.runCard h2{font-size:26px;margin:0}.runCard button{min-height:40px;padding:8px}}
+
+@media(max-width:450px){h1{font-size:clamp(41px,12vw,56px);margin-top:26px}.tagline{margin-bottom:18px}.panel{padding:12px}.modeTabs{margin-bottom:11px}#missionBrief{padding:10px 12px;margin-bottom:12px}}

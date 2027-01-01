@@ -26,7 +26,7 @@ function harness() {
   const importPromise = new Promise((resolve, reject) => { resolveImport = resolve; rejectImport = reject; });
   new vm.Script(boot, {
     importModuleDynamically(specifier) {
-      assert.equal(specifier, './game.js?v=audio1');
+      assert.equal(specifier, './game.js?v=1c1');
       return importPromise;
     }
   }).runInContext(context);

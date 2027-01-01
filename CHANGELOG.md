@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — Part 1C.1 Normandy campaign
+- Added original fictional Hold the Crossroads mission, mode selection, briefing and difficulty, three sequential objectives and HUD distance/heading.
+- Finite defense, evacuation, independent saved mission results, one-time 250-point victory bonus per run; existing Survival and armoury retained.
+- Pause/resume/restart/menu and result screens, safer delayed-event handling. Fixed friendly guard obstruction and mobile briefing layout in browser testing.
+
 ## 2027-01-01 — Armoury and gunfire audio checkpoint
 - Free Unlock All Weapons button unlocks the entire 15-weapon roster permanently without spending points or changing the selected loadout.
 - Replaced the player firing noise with six original, trimmed and normalized WAV effects across rifle, SMG and heavy sound families. Alternating takes and small playback variation; distant allied/enemy shots attenuate and pan.

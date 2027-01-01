@@ -42,3 +42,7 @@ A candidate downloadable rig was identified but no verified, dependable redistri
 ## Armoury / audio checkpoint — original sound effects
 
 Six fictional game gunfire one-shots generated for this project using OpenAI Sound, from an original 12-second effects reel. Each was trimmed, downmixed, resampled to 32 kHz PCM16, normalized and tail-faded for responsive browser playback. `assets/audio/{rifle,smg,heavy}-{a,b}.wav` contains the final six separate non-musical effects (~175 KB total). These are stylized synthetic/design sounds, not model-specific real-world firearm recordings. Existing game sound synthesis remains only for the explosion and cached emergency fallback; no copyrighted recording, speech or music added.
+
+## Part 1C.1 — campaign
+
+Original fictional mission and procedural objective ring/marker authored for this project. No new third-party assets or music.
