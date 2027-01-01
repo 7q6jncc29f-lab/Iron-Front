@@ -49,6 +49,8 @@ async function main() {
     await page.locator('#fatalRetry').click();
     await page.waitForFunction(() => !document.getElementById('deploy').disabled, undefined, { timeout: 45000 });
     await page.locator('#fatal').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#modeCampaign').getAttribute('aria-pressed'), 'true');
+    await page.locator('#modeSurvival').click();
     assert.equal(await page.locator('#theatres button').count(), 5);
     assert.equal(await page.locator('#game canvas').count(), 1);
     assert.equal(await page.locator('#totalCredits').textContent(), '123');
@@ -61,7 +63,7 @@ async function main() {
     await page.locator('#deploy').click(); await page.locator('#hud').waitFor({ state: 'visible' });
     assert.match(await page.locator('#waveHud').textContent(), /WAVE 1/);
     await page.locator('#pauseBtn').click(); assert.equal(await page.locator('#pauseBtn').textContent(), '▶');
-    await page.locator('#pauseBtn').click(); assert.equal(await page.locator('#pauseBtn').textContent(), 'Ⅱ');
+    await page.locator('#resumeBtn').click(); assert.equal(await page.locator('#pauseBtn').textContent(), 'Ⅱ');
     assert.deepEqual(errors, []);
     console.log('PASS: armoury, Normandy deployment, wave 1 and pause/resume; no uncaught page errors');
   } finally { if (browser) await browser.close(); server.close(); }

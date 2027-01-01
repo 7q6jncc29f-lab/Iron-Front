@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.1 Normandy gameplay template
+- Normandy Campaign is the default and exclusive active development target; legacy modes remain available unchanged except shared fixes.
+- Improved floating joystick, touch fire-drag look, buffered taps, toggle/hold aim, sprint, saved sensitivity, controller dead zones and disconnect handling. Input cleared when pausing, leaving the tab or losing pointer capture.
+- Adaptive mobile rendering resolution, no continuous rendering under menus, reload progress and low ammunition indication; switching weapons retains their per-run ammunition. Reload and delayed wave events use simulation time.
+
 ## 2027-01-01 — Part 1C.1 Normandy campaign
 - Added original fictional Hold the Crossroads mission, mode selection, briefing and difficulty, three sequential objectives and HUD distance/heading.
 - Finite defense, evacuation, independent saved mission results, one-time 250-point victory bonus per run; existing Survival and armoury retained.

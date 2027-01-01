@@ -76,3 +76,31 @@ h1{font-family:Impact,'Arial Narrow',system-ui,sans-serif;font-stretch:condensed
 @media(max-height:490px){.runCard{padding:14px;gap:6px;max-height:85vh}.runCard h2{font-size:26px;margin:0}.runCard button{min-height:40px;padding:8px}}
 
 @media(max-width:450px){h1{font-size:clamp(41px,12vw,56px);margin-top:26px}.tagline{margin-bottom:18px}.panel{padding:12px}.modeTabs{margin-bottom:11px}#missionBrief{padding:10px 12px;margin-bottom:12px}}
+
+/* 1D.1: responsive gamepad/touch layout and pause settings. */
+html,body{touch-action:manipulation}
+#game,#hud,#touch{touch-action:none}
+#screen,#armoury,.runCard{touch-action:pan-y;overscroll-behavior:contain}
+#pausePanel{pointer-events:auto;background:#081214a8}
+#pauseBtn,#armBtn{min-height:44px;min-width:44px}
+#armBtn{left:calc(env(safe-area-inset-left) + 63px)}
+#moveZone{width:46%;height:51%}
+#lookZone{width:54%;top:0}
+#stick,#nub{will-change:transform}
+.actionBtn.sprint{position:absolute;left:calc(env(safe-area-inset-left) + 137px);bottom:calc(env(safe-area-inset-bottom) + 163px);width:48px;height:48px;z-index:2}
+.actionBtn[aria-pressed=true]{background:#e2b665de;color:#141d19;border-color:#f2d8a4}
+.actionBtn.fire.down{background:#d45e4bd9}
+#touch .touchButtons{z-index:3}
+.controlSettings{display:grid;gap:9px;padding:12px 0;text-align:left;border-block:1px solid #5e70665e;margin:0 0 7px;color:#dbe5dd;font-size:13px}
+.controlSettings label:not(.checkSetting){display:flex;justify-content:space-between;gap:8px}
+.controlSettings output{color:var(--gold);font-weight:800}
+.controlSettings input[type=range]{width:100%;accent-color:var(--gold);touch-action:pan-x;margin:0;height:25px}
+.checkSetting{display:flex;align-items:center;gap:10px;min-height:30px;cursor:pointer}
+.checkSetting input{width:20px;height:20px;accent-color:var(--gold)}
+@media(pointer:coarse){.hudcard{backdrop-filter:none}#game canvas{image-rendering:auto}}
+@media(max-width:450px){.actionBtn.sprint{left:calc(env(safe-area-inset-left) + 126px);bottom:calc(env(safe-area-inset-bottom) + 172px)}}
+@media(max-height:520px){.actionBtn.sprint{left:calc(env(safe-area-inset-left) + 115px);bottom:calc(env(safe-area-inset-bottom) + 74px)}.controlSettings{padding:6px 0;gap:3px}.checkSetting{min-height:24px}}
+@media(pointer:fine) and (any-pointer:coarse){#touch:not(.hidden){display:block!important}}
+#ammoHud.lowAmmo{color:#ff977d}
+#reloadProgress{height:4px;background:#47524a;margin:5px 0}
+#reloadProgress>div{height:100%;background:var(--gold);width:0}

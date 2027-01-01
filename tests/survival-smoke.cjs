@@ -100,6 +100,8 @@ window.testGame={
   inspectView(){viewScene.updateMatrixWorld(true);let triangles=0,meshes=0;viewRig?.root.traverse(o=>{if(o.isMesh){triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;meshes++}});return {present:!!viewRig,overlay:viewGun.parent===viewScene,triangles,meshes,ads:viewRig?.adsBlend,x:viewRig?.root.position.x,y:viewRig?.root.position.y,gesture:viewRig?.reloadPose,flash:viewRig?.flash.visible,smoke:viewRig?.smoke.filter(s=>s.mesh.visible).length,muzzle:viewRig?.muzzle.getWorldPosition(new THREE.Vector3()).toArray(),ammo,reserve,quality:graphicsMode}},
   mission:()=>({mode:activeMode,selectedMode,campaign:campaign?{...campaign}:null,results:JSON.parse(JSON.stringify(campaignResults)),marker:campaignMarker?campaignMarker.position.toArray():null,actorsSafe:[...friends,...enemies].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}),
   missionPosition(x,z){player.x=x;player.z=z;player.yaw=0;player.pitch=0;movePlayer(0);scene.updateMatrixWorld(true)},
+  controls:()=>({ads:adsHeld,mx:input.mx,my:input.my,lx:input.lx,ly:input.ly,queued:input.fireQueued,settings:{...controlSettings},ratio:renderer.getPixelRatio(),resolution:{...resolutionState},canvas:[renderer.domElement.width,renderer.domElement.height],gameFire:input.gameFire,sprint:input.sprint}),
+  simulateSlowFrames(){for(let i=0;i<100;i++)measureFrame(50);return this.controls()},
   audio:()=>inspectAudio(),
   fixtureEquip(id){equipGun(WEAPONS.find(w=>w.id===id),false)},
   selectQuality(mode){graphicsMode=mode;updateQuality();realRender(scene,camera)},
@@ -120,6 +122,7 @@ async function newGame(browser,url,modelMode,options={}){
   await page.addInitScript(quality=>{
     const pad={connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
     Object.defineProperty(navigator,'getGamepads',{value:()=>[pad],configurable:true});
+    window.connectPad=connected=>{pad.connected=connected;};
     window.setPad=(axes,pressed=[])=>{pad.axes=axes;pad.buttons=pad.buttons.map((_,i)=>({pressed:pressed.includes(i),value:pressed.includes(i)?1:0}));};
     localStorage.setItem('iron-front-quality',quality||'performance');
     if(!localStorage.getItem('iron-front-v06-progress'))localStorage.setItem('iron-front-v06-progress',JSON.stringify({credits:123,kills:9,best:0,unlocked:['garand'],selected:'garand'}));
@@ -139,6 +142,8 @@ async function newGame(browser,url,modelMode,options={}){
   });
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.testGame&&!document.getElementById('deploy').disabled,undefined,{timeout:45000});
+  assert.equal(await page.locator('#modeCampaign').getAttribute('aria-pressed'),'true');
+  if(!options.campaign)await page.locator('#modeSurvival').click();
   return {page,errors,releaseStalled:async()=>{assert.ok(stalled,'model request was intercepted');await stalled.fulfill({status:200,contentType:'model/gltf-binary',headers:{'Access-Control-Allow-Origin':'*'},body:body(modelURL)});}};
 }
 const snap=page=>page.evaluate(()=>testGame.snapshot());
@@ -153,7 +158,7 @@ async function survival(browser,url){
     await page.locator('#deploy').click();assert.equal((await snap(page)).round,1);assert.equal((await snap(page)).period,2);assert.equal(await page.locator('#ammoHud').textContent(),'8');
     await page.keyboard.down('w');await step(page,.4);await page.keyboard.up('w');assert.ok((await snap(page)).player.z<-.5,'W moves the player');
     await setPad(page,[0,0,.8,0]);await step(page,.2);await setPad(page,neutral);assert.ok(Math.abs((await snap(page)).player.yaw)>.01,'simulated right stick changes aim');
-    await page.locator('#pauseBtn').click();const time=(await snap(page)).gameTime;await step(page,.5);assert.equal((await snap(page)).gameTime,time);await page.locator('#pauseBtn').click();
+    await page.locator('#pauseBtn').click();const time=(await snap(page)).gameTime;await step(page,.5);assert.equal((await snap(page)).gameTime,time);await page.locator('#resumeBtn').click();
     console.log('PASS: deployment, movement, look and pause/resume');
     // Wait for actual wave spawns, then exercise actual firing and collision/damage logic.
     for(let i=0;i<6;i++){
@@ -219,7 +224,7 @@ async function periodFallback(browser,url){
   }finally{await g.page.close();}
 }
 async function campaignPlay(browser,url){
- const {page,errors}=await newGame(browser,url,'blocked',{quality:'performance',mobile:true,viewport:{width:390,height:844}});
+ const {page,errors}=await newGame(browser,url,'blocked',{campaign:true,quality:'performance',mobile:true,viewport:{width:390,height:844}});
  const mission=()=>page.evaluate(()=>testGame.mission());
  const capture=async(name)=>{if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.evaluate(()=>testGame.render());await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,name+'.png')});}};
  try{
@@ -275,6 +280,57 @@ async function audioUnlock(browser,url){
   await g.page.evaluate(()=>testGame.arrange());await pressTrigger(g.page);const a=await g.page.evaluate(()=>testGame.audio());assert.equal(a.fallback,1);assert.equal((await snap(g.page)).ammo,7);assert.deepEqual(g.errors,[]);console.log('PASS: blocked audio samples retain playable firing with cached fallback sound');
  }finally{await g.page.close()}
 }
+async function gameplayControls(browser,url){
+ const {page,errors}=await newGame(browser,url,'blocked',{mobile:true,quality:'balanced',viewport:{width:390,height:844}});
+ const input=()=>page.evaluate(()=>testGame.controls());
+ const box=async id=>{const b=await page.locator('#'+id).boundingBox();assert.ok(b,id);return {x:b.x+b.width/2,y:b.y+b.height/2}};
+ const cdp=await page.context().newCDPSession(page);
+ const touch=async(type,points=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+ const point=(id,p)=>({id,x:p.x,y:p.y,radiusX:4,radiusY:4});
+ try{
+  await page.locator('#deploy').click();await page.evaluate(()=>testGame.arrange());await step(page,.12);
+  const fire=await box('fireBtn'),ads=await box('adsBtn'),stick=await box('stick');
+  // A complete tap between simulation frames must still fire exactly once.
+  await touch('touchStart',[point(1,fire)]);await touch('touchEnd');assert.equal((await snap(page)).ammo,8);await step(page,.04);assert.equal((await snap(page)).ammo,7);await step(page,.3);assert.equal((await snap(page)).ammo,7);
+  await touch('touchStart',[point(1,ads)]);await touch('touchEnd');await step(page,.4);assert.equal((await input()).ads,true,'neutral controller must not cancel touch ADS');
+  // Fire+drag is one thumb; left thumb can keep moving at the same time.
+  const yaw=(await snap(page)).player.yaw;
+  await touch('touchStart',[point(1,stick)]);await touch('touchMove',[point(1,{x:stick.x,y:stick.y-40})]);
+  await touch('touchStart',[point(1,{x:stick.x,y:stick.y-40}),point(2,fire)]);
+  await touch('touchMove',[point(1,{x:stick.x,y:stick.y-40}),point(2,{x:fire.x-25,y:fire.y})]);
+  await step(page,.24);let st=await snap(page);assert.ok(st.player.z<-.25);assert.ok(Math.abs(st.player.yaw-yaw)>.015);assert.equal(st.ammo,6);
+  await touch('touchCancel');await step(page,.05);assert.equal((await input()).my,0);assert.equal((await input()).queued,-1);console.log('PASS: actual touch tap between frames, independent ADS, multi-touch movement + fire-drag aim, cancellation');
+  // Neutral gamepad and touch coexist; disconnect clears controller-held ADS.
+  await touch('touchStart',[point(1,ads)]);await touch('touchEnd');await step(page,.05);assert.equal((await input()).ads,false);
+  await setPad(page,neutral,[6]);await step(page,.05);assert.equal((await input()).ads,true);
+  await page.evaluate(()=>connectPad(false));await step(page,.04);assert.equal((await input()).ads,false);
+  const stopped=(await snap(page)).player.z;await page.keyboard.down('w');await step(page,.15);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));assert.equal((await snap(page)).paused,true);
+  await page.keyboard.up('w');await page.locator('#resumeBtn').click();let resumed=await snap(page);await step(page,.2);assert.equal((await snap(page)).player.z,resumed.player.z);assert.ok(resumed.player.z<stopped);
+  await page.evaluate(()=>connectPad(true));await step(page,.04);
+  await setPad(page,neutral,[9]);await step(page,.04);assert.equal((await snap(page)).paused,true);await step(page,.2);assert.equal((await snap(page)).paused,true);
+  await setPad(page,neutral);await step(page,.04);await setPad(page,neutral,[9]);await step(page,.04);assert.equal((await snap(page)).paused,false);
+  await setPad(page,neutral);await step(page,.04);
+  // Settings and pause panel are real interactive DOM controls.
+  await page.locator('#pauseBtn').click();await page.locator('#aimSensitivity').fill('150');await page.locator('#toggleAds').uncheck();
+  await page.locator('#resumeBtn').click();assert.equal((await input()).settings.sensitivity,150);
+  await touch('touchStart',[point(1,ads)]);await step(page,.1);assert.equal((await input()).ads,true);await touch('touchEnd');await step(page,.05);assert.equal((await input()).ads,false);
+  const initial=(await input()).ratio;const low=await page.evaluate(()=>testGame.simulateSlowFrames());assert.ok(low.ratio<initial&&low.ratio>=.65);
+  await page.setViewportSize({width:844,height:390});await step(page,.05);assert.equal((await input()).my,0);assert.ok(await page.locator('#fireBtn').isVisible());assert.ok(await page.locator('#sprintBtn').isVisible());
+  // Swap cannot refill ammo, and single-weapon swap cannot reset a magazine.
+  const ammo=(await snap(page)).ammo;await page.keyboard.press('q');assert.equal((await snap(page)).ammo,ammo);
+  // Open the existing armoury and unlock/equip, then return to the previous weapon.
+  await page.locator('#armBtn').click();await page.locator('#unlockAllBtn').click();await page.locator('#closeArm').click();
+  await page.keyboard.press('q');assert.equal((await snap(page)).ammo,30);
+  await page.locator('#armBtn').click();await page.locator('.weaponItem').filter({hasText:'M1 Garand'}).getByRole('button',{name:'EQUIP'}).click();await page.locator('#closeArm').click();assert.equal((await snap(page)).ammo,ammo);
+  await page.keyboard.press('r');await step(page,.3);assert.equal(await page.locator('#reloadProgress').isVisible(),true);
+  await page.locator('#pauseBtn').click();const time=(await snap(page)).gameTime;await step(page,1);assert.equal((await snap(page)).gameTime,time);
+  await page.locator('#resumeBtn').click();await step(page,1.6);assert.equal((await snap(page)).ammo,8);
+  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.testGame&&!document.getElementById('deploy').disabled);
+  assert.equal((await input()).settings.sensitivity,150);assert.equal((await input()).settings.adsToggle,false);
+  assert.deepEqual(errors,[]);console.log('PASS: controller disconnect and menu edge, blur/pause clearing, persistent sensitivity and ADS settings, adaptive pixel ratio and landscape, swap ammo retention, reload pause/resume');
+ }finally{await cdp.detach();await page.close()}
+}
 async function firstPerson(browser,url){
  const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});
  const inspect=()=>page.evaluate(()=>testGame.inspectView());const capture=async name=>{await page.evaluate(()=>testGame.render());if(process.env.IRON_FRONT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,name+'.png')});};
@@ -303,4 +359,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
