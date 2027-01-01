@@ -26,7 +26,7 @@ function harness() {
   const importPromise = new Promise((resolve, reject) => { resolveImport = resolve; rejectImport = reject; });
   new vm.Script(boot, {
     importModuleDynamically(specifier) {
-      assert.equal(specifier, './game.js?v=1b3');
+      assert.equal(specifier, './game.js?v=audio1');
       return importPromise;
     }
   }).runInContext(context);
@@ -40,7 +40,7 @@ function harness() {
 test('local asset paths, valid import map, and disabled initial actions', () => {
   const paths = [...html.matchAll(/(?:href|src)="(\.\/[^"#]+)"/g)].map(m => m[1]);
   assert.ok(paths.includes('./icon.png'));
-  for (const p of paths) assert.ok(fs.existsSync(path.resolve(root, p)), `${p} is missing`);
+  for (const p of paths) assert.ok(fs.existsSync(path.resolve(root, p.split("?")[0])), `${p} is missing`);
   assert.ok(JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports.three);
   for (const id of actions) assert.match(html, new RegExp(`id="${id}"[^>]*\\bdisabled\\b`));
 });

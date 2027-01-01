@@ -1,9 +1,9 @@
-IRON FRONT — NORMANDY (Part 1B.3 development preview)
+IRON FRONT — NORMANDY (Part 1B.3 audio and armoury preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
 2. Open your existing GitHub Iron-Front repository.
-3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, config.js, styles.css, icon.png and the assets/normandy directory in the same relative layout. Do not upload this checkpoint to production main until approved.
+3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, audio.js, config.js, styles.css, icon.png and the assets directory in the same relative layout. Do not upload this checkpoint to production main until approved.
 4. Commit only to the development branch for now. Main file MUST stay named index.html in the repository root.
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
@@ -12,6 +12,8 @@ WHAT IS INCLUDED
 - Original, locally generated Normandy infantry with shared weighted skeleton, period-inspired uniforms and helmet silhouettes, articulated walking, aiming and head/body hitboxes. Other theatres retain the optional imported legacy rig.
 - Original authored Normandy village with 14 buildings, textured stone/plaster/slate/cobblestone/grass, hedgerows, cloud sky, static shadows and safe actor spawning.
 - Original starter-rifle first-person rig with textured wood/metal/cloth, curled hands, dedicated overlay, animated aiming, recoil and reload gesture, local flash and capped smoke. Other weapons retain their previous placeholder visuals.
+- Free permanent Unlock All Weapons control in the armoury, with points/loadout preserved; saved sound-effects volume.
+- Six original local one-shot sound effects in assets/audio; rifle, SMG and heavy families, two variations each, quieter positional NPC firing and output compression.
 - Game modules, stylesheet and image icon in the repository root.
 - Fallback soldiers remain playable if the optional external model fails. The startup screen provides retry if the 3D engine cannot load.
 
@@ -31,11 +33,12 @@ Do not claim real-device character performance until it has been tested on an iP
 
 
 DEVELOPMENT CHECKS
-- `node --check game.js && node --check config.js && node --check normandy.js && node --check infantry.js && node --check viewmodel.js`
+- `node --check game.js && node --check config.js && node --check normandy.js && node --check infantry.js && node --check viewmodel.js && node --check audio.js`
 - `node --experimental-vm-modules --test tests/startup.test.cjs`
 - With Playwright and Chromium available: `node tests/browser-smoke.cjs`
 - The browser smoke test uses real Three.js and software WebGL; it intentionally blocks the engine and optional soldier model to verify recovery.
 - With Playwright and Chromium available: `node tests/survival-smoke.cjs`. This deterministic browser regression uses fixed-timestep game updates and a test-only fixture served locally (not included in production game.js). It covers wave progression, simulated input, reload, damage, defeat/redeploy, storage, optional model success/failures, actual skinned animated height/grounding, standing pose selection and player–soldier clearance. Set `IRON_FRONT_MODEL_ONLY=1` to run just the non-Normandy legacy model/fallback regression; `IRON_FRONT_PERIOD_ONLY=1` for the Normandy infantry geometry, animation, proxy, rendering and local fallback checks.
+- Run the audio/armoury regression with `IRON_FRONT_AUDIO_ONLY=1 node tests/survival-smoke.cjs` (free unlock, persistence, six decoded WAVs, actual triggering, sound-family selection, mute and asset failure).
 - Run the first-person regression with `IRON_FRONT_VIEW_ONLY=1 node tests/survival-smoke.cjs` (overlay, aiming, reload, flash/smoke, swap and touch portrait). Run the Normandy visual/layout gate with `IRON_FRONT_VISUAL_ONLY=1 node tests/survival-smoke.cjs`; set `IRON_FRONT_SCREENSHOT_DIR` to capture rendered views in an existing directory.
 - Physical iPhone and Xbox controller testing is still required; these tests are not equivalent to user playtesting.
 - See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.

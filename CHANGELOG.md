@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — Armoury and gunfire audio checkpoint
+- Free Unlock All Weapons button unlocks the entire 15-weapon roster permanently without spending points or changing the selected loadout.
+- Replaced the player firing noise with six original, trimmed and normalized WAV effects across rifle, SMG and heavy sound families. Alternating takes and small playback variation; distant allied/enemy shots attenuate and pan.
+- Master volume/mute control in the armoury remembers its setting. A compressor, bounded simultaneous voices and cached emergency effect protect the mix and keep missing audio assets non-fatal. No music or gameplay balance changes.
+
 ## 2027-01-01 — Part 1B.3 first-person presentation
 - Added an original Normandy starter-rifle view rig with rounded wood, steel and cloth materials, curled hands, tapered sleeves, walk/idle sway, centred ADS, recoil and reload gesture.
 - Dedicated first-person render pass keeps the model from intersecting world geometry without changing world obstacles or shooting raycasts.

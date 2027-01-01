@@ -98,10 +98,11 @@ window.testGame={
   },
   view(x,z,yaw,pitch=0){player.x=x;player.z=z;player.yaw=yaw;player.pitch=pitch;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera)},
   inspectView(){viewScene.updateMatrixWorld(true);let triangles=0,meshes=0;viewRig?.root.traverse(o=>{if(o.isMesh){triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;meshes++}});return {present:!!viewRig,overlay:viewGun.parent===viewScene,triangles,meshes,ads:viewRig?.adsBlend,x:viewRig?.root.position.x,y:viewRig?.root.position.y,gesture:viewRig?.reloadPose,flash:viewRig?.flash.visible,smoke:viewRig?.smoke.filter(s=>s.mesh.visible).length,muzzle:viewRig?.muzzle.getWorldPosition(new THREE.Vector3()).toArray(),ammo,reserve,quality:graphicsMode}},
+  audio:()=>inspectAudio(),
   fixtureEquip(id){equipGun(WEAPONS.find(w=>w.id===id),false)},
   selectQuality(mode){graphicsMode=mode;updateQuality();realRender(scene,camera)},
 };`;
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.wav':'audio/wav'};
 const server=http.createServer((req,res)=>{
   const p=new URL(req.url,'http://localhost').pathname;
   const name=p===prefix?'index.html':p.slice(prefix.length), file=path.resolve(root,name);
@@ -124,6 +125,7 @@ async function newGame(browser,url,modelMode,options={}){
     let seed=71035;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   },options.quality||'performance');
   await page.route(`${cdn}**`,route=>process.env.IRON_FRONT_FETCH_CDN_WITH_CURL==='1'?route.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:body(route.request().url())}):route.continue());
+  if(options.audioFailure)await page.route('**/assets/audio/*.wav',route=>route.abort());
   if(options.periodFailure)await page.route('**/infantry.js*',route=>route.fulfill({status:200,contentType:'text/javascript',body:'export function createNormandyInfantry(){throw new Error("Injected character creation failure")} export function poseNormandyInfantry(){} export function disposeNormandyInfantry(){}'}));
   let stalled;
   await page.route(modelURL,async route=>{
@@ -214,6 +216,31 @@ async function periodFallback(browser,url){
     await g.page.locator('#deploy').click();const v=await g.page.evaluate(()=>testGame.inspectPeriod());assert.equal(v.length,2);assert.ok(v.every(p=>p.triangles<11592&&p.groups===3));console.log('PASS: Performance-mode infantry triangle budget',v.map(p=>p.triangles));
   }finally{await g.page.close();}
 }
+async function audioUnlock(browser,url){
+ let g=await newGame(browser,url,'blocked',{quality:'performance',mobile:true,viewport:{width:390,height:844}});
+ try{
+  const p=g.page, audio=()=>p.evaluate(()=>testGame.audio());
+  const original=await snap(p);await p.locator('#openArm').click();await p.locator('#unlockAllBtn').click();
+  let s=await snap(p);assert.equal(s.save.unlocked.length,15);assert.equal(s.save.credits,original.save.credits);assert.equal(s.save.selected,original.save.selected);assert.equal(await p.locator('#unlockAllBtn').isDisabled(),true);
+  assert.equal(await p.getByRole('button',{name:'EQUIP',exact:true}).count(),14);
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('iron-front-v06-progress')).unlocked),s.save.unlocked);
+  await p.locator('#sfxVolume').fill('45');assert.equal((await audio()).volume,.45);assert.equal(await p.locator('#sfxVolumeText').textContent(),'45%');
+  await p.reload();await p.waitForFunction(()=>!!window.testGame&&!document.getElementById('deploy').disabled);
+  assert.equal((await snap(p)).save.unlocked.length,15);assert.equal((await audio()).volume,.45);
+  await p.locator('#deploy').click();await p.waitForFunction(()=>testGame.audio().state==='running'&&testGame.audio().decoded.length===6,undefined,{timeout:15000});
+  await p.evaluate(()=>testGame.arrange());await pressTrigger(p);let a=await audio();assert.equal(a.local,1);assert.equal(a.lastFamily,'rifle');assert.ok(a.lastClip.startsWith('rifle-'));assert.equal((await snap(p)).ammo,7);
+  await pressTrigger(p);const b=await audio();assert.equal(b.local,2);assert.notEqual(b.lastClip,a.lastClip);
+  await p.evaluate(()=>testGame.fixtureEquip('thompson'));await pressTrigger(p);a=await audio();assert.equal(a.lastFamily,'smg');assert.equal((await snap(p)).ammo,29);
+  await p.evaluate(()=>testGame.fixtureEquip('mg42'));await pressTrigger(p);a=await audio();assert.equal(a.lastFamily,'heavy');assert.equal((await snap(p)).ammo,74);assert.ok(a.sample>=4&&a.fallback===0&&a.active<=18,JSON.stringify(a));
+  // Unlocks accessible in combat armoury; muting does not alter game firing.
+  await p.locator('#armBtn').click();assert.equal(await p.locator('#unlockAllBtn').isDisabled(),true);await p.locator('#sfxVolume').fill('0');await p.locator('#closeArm').click();const prior=(await audio()).local;let n=(await snap(p)).ammo;await pressTrigger(p);assert.equal((await snap(p)).ammo,n-1);assert.equal((await audio()).local,prior);
+  assert.deepEqual(g.errors,[]);console.log('PASS: all 15 free unlocks, preserved points/loadout, persisted on reload, touch armoury, volume/mute; six real WAVs decoded, rifle/SMG/heavy samples played with alternating variants and unchanged ammunition');
+ }finally{await g.page.close()}
+ g=await newGame(browser,url,'blocked',{audioFailure:true});try{
+  await g.page.locator('#deploy').click();await g.page.waitForFunction(()=>testGame.audio().state==='running');
+  await g.page.evaluate(()=>testGame.arrange());await pressTrigger(g.page);const a=await g.page.evaluate(()=>testGame.audio());assert.equal(a.fallback,1);assert.equal((await snap(g.page)).ammo,7);assert.deepEqual(g.errors,[]);console.log('PASS: blocked audio samples retain playable firing with cached fallback sound');
+ }finally{await g.page.close()}
+}
 async function firstPerson(browser,url){
  const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});
  const inspect=()=>page.evaluate(()=>testGame.inspectView());const capture=async name=>{await page.evaluate(()=>testGame.render());if(process.env.IRON_FRONT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,name+'.png')});};
@@ -242,4 +269,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

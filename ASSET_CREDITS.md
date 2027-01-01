@@ -38,3 +38,7 @@ A candidate downloadable rig was identified but no verified, dependable redistri
 ## Part 1B.3 — first-person visuals
 
 `viewmodel.js` is entirely original project-authored display geometry and deterministic procedural wood, metal, cloth and skin textures, plus procedural flash and smoke sprite textures. No third-party weapon, hand, uniform, animation or effect asset is included. The starter-rifle resemblance is stylized, not a verified historical replica. No changes to inherited legacy credits.
+
+## Armoury / audio checkpoint — original sound effects
+
+Six fictional game gunfire one-shots generated for this project using OpenAI Sound, from an original 12-second effects reel. Each was trimmed, downmixed, resampled to 32 kHz PCM16, normalized and tail-faded for responsive browser playback. `assets/audio/{rifle,smg,heavy}-{a,b}.wav` contains the final six separate non-musical effects (~175 KB total). These are stylized synthetic/design sounds, not model-specific real-world firearm recordings. Existing game sound synthesis remains only for the explosion and cached emergency fallback; no copyrighted recording, speech or music added.

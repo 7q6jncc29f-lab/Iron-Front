@@ -45,3 +45,11 @@ h1{font-family:Impact,'Arial Narrow',system-ui,sans-serif;font-stretch:condensed
 #hud .hitlabel.visible{opacity:1}
 @media(max-height:490px){.topbar{top:4px}#killfeed{top:64px}#bottomHud{transform:scale(.8);transform-origin:bottom left}.touchButtons{transform:scale(.87);transform-origin:bottom right}}
 
+
+.armtools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0 0 16px;align-items:center}
+#unlockAllBtn{background:var(--gold);color:#15201f;border:1px solid #d9bb7e;padding:13px 10px;font-size:12px;font-weight:900;letter-spacing:.04em;min-height:46px}
+#unlockAllBtn:disabled{background:#37443d;color:#b9c8be;border-color:#65766b}
+.volumeLabel{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px;color:#cbd4ce;letter-spacing:.08em;font-size:10px;font-weight:800}
+.volumeLabel output{color:var(--gold);font-variant-numeric:tabular-nums}
+#sfxVolume{width:100%;accent-color:var(--gold);height:26px;margin:0;touch-action:pan-x}
+@media(max-width:450px){.armtools{grid-template-columns:1fr;gap:10px}}

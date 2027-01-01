@@ -9,19 +9,19 @@
 <meta name="apple-mobile-web-app-title" content="IRON FRONT">
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="icon" href="./icon.png">
-<title>IRON FRONT — Normandy · 1B.2 test</title>
-<link rel="stylesheet" href="./styles.css">
+<title>IRON FRONT — Normandy · 1B.3 audio test</title>
+<link rel="stylesheet" href="./styles.css?v=audio1">
 </head>
 <body>
 <div id="game"></div>
 <div id="screen"><div class="container">
-  <div class="brandrow"><span class="badge-ww2">WWII · SURVIVAL</span><span class="micro">OPERATION // IRON FRONT · 1B.2</span></div>
+  <div class="brandrow"><span class="badge-ww2">WWII · SURVIVAL</span><span class="micro">OPERATION // IRON FRONT · 1B.3 AUDIO</span></div>
   <h1>IRON<span>FRONT</span></h1><p class="tagline">NORMANDY 1944 · FIRST PLAYABLE REBUILD</p>
   <p id="modelStatus" role="status" aria-live="polite" style="color:#d8bc80;font-size:11px;letter-spacing:.12em">STARTING 3D ENGINE…</p><section class="panel"><div class="heading"><strong>Choose your battlefield</strong><span class="hint">5 theatres</span></div><div class="theatres" id="theatres"></div>
     <div class="starter"><div><strong>Deployment loadout</strong><small id="starterGun">M1 Garand · US · Rifle</small></div><span class="micro" id="startCredits">0 POINTS</span></div></section>
   <div id="qualityRow"><button id="qualityBtn" type="button" disabled>GRAPHICS: BALANCED</button><span>Choose performance on older iPhones</span></div><div class="actions"><button class="primary" id="deploy" disabled>▶ DEPLOY</button><button class="secondary" id="openArm" disabled>⚒ ARMOURY</button></div>
   <div class="stats"><div class="stat"><b id="bestWave">0</b><small>Best wave</small></div><div class="stat"><b id="totalKills">0</b><small>Lifetime kills</small></div><div class="stat"><b id="totalCredits">0</b><small>Unlock points</small></div></div>
-  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, ADS to zoom, R to reload, SWAP to change weapon. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, Menu pause. Desktop: WASD, mouse, click, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy test build 1B.2 · Original articulated Normandy infantry + textured village · Internet required for Three.js. Other theatres retain legacy characters. Not yet AAA quality.</p>
+  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, ADS to zoom, R to reload, SWAP to change weapon. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, Menu pause. Desktop: WASD, mouse, click, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy test build 1B.3 AUDIO · Original infantry, textured village and weapon sounds · Internet required for Three.js. Other theatres retain legacy characters. Not yet AAA quality.</p>
 </div></div>
 <div id="hud" class="hidden">
  <div class="topbar"><div class="hudcard"><div class="hudlabel" id="theatreHud">NORMANDY · 1944</div><div class="hudbig"><span id="waveHud">WAVE 1</span> <span style="color:#dbb77e" id="enemiesHud">/ 0 LEFT</span></div><div class="hudsub" id="statusHud">SURVIVE THE ASSAULT</div></div><div class="hudcard rightHud"><div class="hudlabel">HEALTH · <span id="healthText">100</span>%</div><div id="healthTrack"><div id="healthBar" style="width:100%"></div></div><div class="hudsub" id="killsHud">0 KILLS</div></div></div>
@@ -31,7 +31,7 @@
 </div>
 <div id="touch" class="hidden"><div id="moveZone" class="touchTarget"><div id="stick"><div id="nub"></div></div></div><div id="lookZone" class="touchTarget"></div><div class="touchButtons"><button class="actionBtn fire" id="fireBtn">FIRE</button><button class="actionBtn" id="adsBtn">ADS</button><button class="actionBtn" id="reloadBtn">R</button><button class="actionBtn" id="swapBtn">SWAP</button><button class="actionBtn" id="grenadeBtn">FRAG</button></div></div>
 <div id="toast"></div>
-<div id="armoury" class="hidden"><div class="armwrap"><div class="armtop"><div><span class="micro">THE QUARTERMASTER</span><h2>ARMOURY</h2></div><button class="close" id="closeArm">✕ CLOSE</button></div><p class="armnote" id="armCredit">Earn points from kills, headshots and waves. Unlock weapons permanently.</p><div class="weaponGrid" id="weaponGrid"></div></div></div>
+<div id="armoury" class="hidden"><div class="armwrap"><div class="armtop"><div><span class="micro">THE QUARTERMASTER</span><h2>ARMOURY</h2></div><button class="close" id="closeArm">✕ CLOSE</button></div><p class="armnote" id="armCredit">Earn points from kills, headshots and waves. Unlock weapons permanently.</p><div class="armtools"><button id="unlockAllBtn" type="button">UNLOCK ALL WEAPONS · FREE</button><label class="volumeLabel" for="sfxVolume">SOUND EFFECTS <output id="sfxVolumeText">72%</output><input id="sfxVolume" type="range" min="0" max="100" step="1" value="72"></label></div><div class="weaponGrid" id="weaponGrid"></div></div></div>
 <div id="fatal" role="alert"><div><h2>3D ENGINE DIDN'T LOAD</h2><p id="fatalMessage">Check your internet connection and try again. If the problem continues, update your browser or enable WebGL.</p><button id="fatalRetry" type="button">TRY AGAIN</button></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
 <script>
@@ -48,7 +48,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1b3').then(() => {
+  import('./game.js?v=audio1').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });
