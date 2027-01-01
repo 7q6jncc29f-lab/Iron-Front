@@ -1,9 +1,9 @@
-IRON FRONT 1.0 — NORMANDY (experimental)
+IRON FRONT 1.0 — NORMANDY (Part 1A development checkpoint)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
 2. Open your existing GitHub Iron-Front repository.
-3. Use Add file > Upload files and drag all items INSIDE the unzipped folder, retaining the src and assets subfolders.
+3. Use Add file > Upload files and drag all items INSIDE the unzipped folder, with index.html, game.js, config.js, styles.css and icon.png at the repository root.
 4. Commit. Main file MUST stay named index.html in the repository root.
 5. Launch https://7q6jncc29f-lab.github.io/Iron-Front/?v=10 on iPhone Safari.
 
@@ -11,8 +11,8 @@ WHAT IS INCLUDED
 - Working existing survival mechanics (weapons, waves, shooting, enemies, tanks, touch/gamepad input).
 - Actual imported rigged soldier model and a selected animation clip from a separately hosted CC BY asset.
 - Rendered procedural brick/plaster/stone surfaces on Normandy buildings.
-- Project code in src, image icon in assets.
-- Fallback model remains if external asset fails.
+- Game modules, stylesheet and image icon in the repository root.
+- Fallback soldiers remain playable if the optional external model fails. The startup screen provides retry if the 3D engine cannot load.
 
 IMPORTANT LIMITATIONS
 - Soldier model is MODERN military, not a historically accurate WWII German uniform; intended as a technical proof of integration. No historical claim.
@@ -27,3 +27,11 @@ License: https://creativecommons.org/licenses/by/4.0/
 Three.js MIT licensed: https://github.com/mrdoob/three.js
 
 Do not claim the model is playable until its download and animation have been tested on a real device.
+
+
+DEVELOPMENT CHECKS
+- `node --check game.js && node --check config.js`
+- `node --experimental-vm-modules --test tests/startup.test.cjs`
+- With Playwright and Chromium available: `node tests/browser-smoke.cjs`
+- The browser smoke test uses real Three.js and software WebGL; it intentionally blocks the engine and optional soldier model to verify recovery.
+- See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.

@@ -1,0 +1,11 @@
+# Asset credits and licensing
+
+No new third-party assets were added in Part 1A.1. The following are inherited from the supplied V1.0 baseline; the soldier asset's upstream license and exact redistribution chain must be independently verified before release/replacement.
+
+| Asset | Source | License/status |
+|---|---|---|
+| Three.js r160.1 and loader utilities | https://github.com/mrdoob/three.js / jsDelivr | MIT; pinned to 0.160.1 |
+| Optional imported soldier (modern, not WWII historical uniform) | https://github.com/cktang88/3d-fps (public/assets/models/characters/soldier.glb); baseline README credits BAMEN, FREE Military Soldier Rigged: https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198 | CC BY 4.0 per baseline README; verify upstream license and attribution before release. Adapted upstream and scaled/positioned in Iron Front. https://creativecommons.org/licenses/by/4.0/ |
+| Procedural buildings, textures, weapons, soldier fallback, audio and icon | Existing Iron Front repository | Inherited project assets; no external asset added in this checkpoint |
+
+The optional model is not required for deployment. No new copyrighted game assets, models or paid resources are included.

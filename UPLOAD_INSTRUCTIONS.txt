@@ -3,8 +3,8 @@ IRON FRONT - HOW TO UPLOAD
 1. Extract the ZIP onto your Mac.
 2. Open https://github.com/7q6jncc29f-lab/Iron-Front
 3. Select Add file > Upload files.
-4. Drag the contents of the extracted folder (index.html, src, assets) onto the upload page. Do NOT upload the ZIP itself.
-5. Commit changes to main.
+4. Drag the contents of the extracted folder (index.html, game.js, config.js, styles.css, icon.png and supporting documentation) onto the upload page. Do NOT upload the ZIP itself.
+5. Only commit accepted, tested releases to main. Work on the development branch first.
 6. Open https://7q6jncc29f-lab.github.io/Iron-Front/ on your iPhone.
 
 NOTE: If GitHub uploads the files into a subfolder, move them to repository root; index.html must be at top level.
