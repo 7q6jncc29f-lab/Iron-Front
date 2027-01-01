@@ -87,8 +87,8 @@ function roundedBox(w,h,d,r=.03,segments=3){
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,-inner.x,inner.x),clamp(v.y,-inner.y,inner.y),clamp(v.z,-inner.z,inner.z));n.copy(v).sub(c).normalize().multiplyScalar(r);v.copy(c).add(n);p.setXYZ(i,v.x,v.y,v.z)}
   g.computeVertexNormals();return g;
 }
-function buildGeometry(ally,quality,ss=false){
-  const key=(ss?'ss-m42':ally?'us':'german')+':'+quality;if(cache.has(key))return cache.get(key);
+function buildGeometry(ally,quality,ss=false,role='infantry'){
+  const key=(ss?'ss-m42:'+role:ally?'us':'german')+':'+quality;if(cache.has(key))return cache.get(key);
   materials();const p=ss?{...palette.german,jacket:0xecebe2,pants:0x686d5f,helmet:0x4d5549,skin:0xb89983,web:0x35332b,leather:0x362e26,pouch:0x625d49,boot:0x3a332b,trim:0x53594a}:palette[ally?'us':'german'],segments=quality==='performance'?12:ss?28:20,faceSegments=quality==='performance'?14:ss?32:24;
   const batches=ss?[[],[],[],[]]:[[],[],[]];const rot=Q(),s=V(1,1,1),m=new THREE.Matrix4(),dummy=new THREE.Euler(),colored=C(0xffffff);
   function add(g,category,color,bone,position,rotation=[0,0,0],scale=[1,1,1],blend=null){
@@ -250,14 +250,27 @@ function buildGeometry(ally,quality,ss=false){
   const stock=V(.238,.025,.200),front=V(-.435,.160,.395),direction=front.clone().sub(stock).normalize();
   const grot=new THREE.Euler().setFromQuaternion(Q().setFromUnitVectors(V(0,0,1),direction));
   function propAt(t,w,h,l,color,cat){const pt=stock.clone().addScaledVector(direction,t);add(roundedBox(w,h,l,Math.min(w,h,l)*.25,3),cat,color,15,at(1,...pt.toArray()),grot.toArray().slice(0,3));}
-  propAt(.115,.071,.092,.245,0x745139,1);propAt(.283,.062,.061,.193,0x3d4140,2);
-  propAt(.464,.053,.060,.258,0x765438,1);propAt(.672,.023,.024,.230,0x383e3b,2);
-  propAt(.535,.065,.063,.022,0x454846,2);propAt(.775,.029,.036,.024,0x414642,2);
+  // Distinct nonfunctional carried silhouettes for game classes.
+  if(ss&&role==='mg42'){
+    propAt(.11,.075,.10,.24,0x66503c,1);propAt(.34,.083,.10,.30,0x3b403b,2);
+    propAt(.60,.071,.065,.35,0x4c5047,2);propAt(.79,.032,.033,.20,0x333934,2);
+    propAt(.39,.14,.105,.10,0x665b44,1);
+  }else if(ss&&role==='launcher'){
+    propAt(.32,.092,.092,.72,0x59614d,2);propAt(.68,.12,.12,.09,0x3e443b,2);
+    propAt(.05,.12,.12,.08,0x3e443b,2);
+  }else if(ss&&role==='mortar'){
+    propAt(.28,.13,.13,.52,0x626853,2);propAt(.12,.20,.07,.17,0x4a5044,2);
+    box(.17,.31,.14,.022,0x6e6e52,1,-.13,.075,-.24,0,0,.13,0);
+  }else{
+    propAt(.115,.071,.092,.245,0x745139,1);propAt(.283,.062,.061,.193,0x3d4140,2);
+    propAt(.464,.053,.060,.258,0x765438,1);propAt(.672,.023,.024,.230,0x383e3b,2);
+    propAt(.535,.065,.063,.022,0x454846,2);propAt(.775,.029,.036,.024,0x414642,2);
+  }
   // Merge pieces into 3 draw groups so even a wave of animated soldiers stays bounded.
   const parts=batches.map(b=>{const joined=mergeGeometries(b,false);for(const g of b)g.dispose();return joined});
   const geometry=mergeGeometries(parts,true);for(const g of parts)g.dispose();
   geometry.computeBoundingSphere();geometry.computeBoundingBox();
-  const asset={geometry,triangles:geometry.index.count/3,faction:ss?'Waffen SS M42-inspired':ally?'US-style':'German-style',groups:geometry.groups.length,uniform:ss?'spring-smock':'legacy'};
+  const asset={geometry,triangles:geometry.index.count/3,faction:ss?'Waffen SS M42-inspired':ally?'US-style':'German-style',groups:geometry.groups.length,uniform:ss?'spring-smock':'legacy',role:ss?role:'infantry'};
   cache.set(key,asset);return asset;
 }
 function makeSkeleton(){
@@ -307,8 +320,8 @@ export function poseNormandyInfantry(actor,delta,moving,speed=0,aiming=false){
   // Boxes retained for the same head/body scoring semantics, attached to posed bones.
   actor.mesh.updateMatrixWorld(true);
 }
-export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false){
-  const ss=!ally&&campaignEnemy,asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss),bones=makeSkeleton();
+export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false,role='infantry'){
+  const ss=!ally&&campaignEnemy,asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss,role),bones=makeSkeleton();
   const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,ss?campaignMaterials():materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
   body.frustumCulled=false;body.add(bones[0]);root.add(body);root.updateMatrixWorld(true);body.bind(new THREE.Skeleton(bones));
   const proxy=(bone,w,h,d,x,y,z,name,round=false)=>{

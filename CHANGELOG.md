@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.6 Normandy mixed enemy squad
+- Standard/Veteran 20 opponents simultaneously activated after staging, Recruit 8; 15 infantry, 2 mortar, 1 rocket launcher, 2 MG42 on Standard/Veteran. Single fictional map entry region, same navigation and cover system.
+- Four original nonfunctional carried visual silhouettes, MG42 burst effects and telegraphed arcade hazard zones with bounded shared damage pacing. Campaign objectives and save format preserved; other modes unchanged.
+
 ## 2027-01-01 — Part 1D.5 optional landscape / full screen
 - Fullscreen controls in menu, HUD and pause; native request/exit and supported orientation lock with honest manual-rotation and standalone-app fallback.
 - Responsive landscape controls, safe-area HUD, dynamic viewport, input cancellation and camera resize. No new gameplay or saved data schema changes.

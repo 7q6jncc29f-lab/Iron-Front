@@ -55,3 +55,6 @@ Original procedural geometry and animation built in viewmodel.js, using the exis
 
 ## Part 1D.4 campaign enemy infantry
 Original procedural meshes and tileable camouflage texture (no museum images or external meshes embedded). Historical design references only: Australian War Memorial, Waffen SS M42 Spring-Autumn B camouflaged smock: https://www.awm.gov.au/collection/C106357 ; German M1942 steel helmet: https://www.awm.gov.au/collection/C108685. Neutral depiction of opposing WWII forces, without ideological emblems. Stylized approximation rather than museum-accurate reconstruction.
+
+## Part 1D.6 mixed enemy squad
+Original procedural role silhouettes and warning effects; no new third-party assets. The mortar, rocket launcher and MG42 silhouettes are stylized, nonfunctional visual props, and the explosive attacks use arcade warning zones rather than real-world weapon simulation.

@@ -42,7 +42,7 @@ window.testGame={
       for(let i=0;i<positions.count;i++){r.body.getVertexPosition(i,temp).applyMatrix4(r.body.matrixWorld).applyMatrix4(inv);localBox.expandByPoint(temp);}
       return {height:localBox.max.y-localBox.min.y,ground:localBox.min.y,width:localBox.max.x-localBox.min.x,centerX:center.x,centerZ:center.z,
         pose:r.pose,gait:r.gait,aim:r.aim,phase:r.phase,bones:r.body.skeleton.bones.length,triangles:r.asset.triangles,groups:r.asset.groups,faction:r.asset.faction,uniform:r.asset.uniform,maps:r.body.material.filter(m=>m.map).map(m=>m.map.name),
-        health:a.health,proxyCount:shootables.filter(o=>o.userData.actor===a&&o.userData.hitProxy).length,visualNotRaycast:!shootables.includes(r.body),sharesGeometry:([...friends,...enemies].filter(b=>b!==a&&b.ally===a.ally&&b.periodRig).every(b=>b.periodRig.body.geometry===r.body.geometry))};
+        health:a.health,proxyCount:shootables.filter(o=>o.userData.actor===a&&o.userData.hitProxy).length,visualNotRaycast:!shootables.includes(r.body),sharesGeometry:([...friends,...enemies].filter(b=>b!==a&&b.ally===a.ally&&b.periodRig&&b.periodRig.asset.role===r.asset.role).every(b=>b.periodRig.body.geometry===r.body.geometry))};
     });
   },
   samplePeriod(moving){
@@ -107,9 +107,9 @@ window.testGame={
   mission:()=>({mode:activeMode,selectedMode,campaign:campaign?{...campaign}:null,results:JSON.parse(JSON.stringify(campaignResults)),marker:campaignMarker?campaignMarker.position.toArray():null,actorsSafe:[...friends,...enemies].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}),
   combatFixture(){
     // Actual campaign opponent in the authored village, with a solid house between actors.
-    campaign.pending=0;for(const a of enemies.slice(1)) {unregisterActor(a);enemies.splice(enemies.indexOf(a),1)}
+    campaign.pending=0;campaign.squadReady=true;for(const a of enemies.slice(1)) {unregisterActor(a);enemies.splice(enemies.indexOf(a),1)}
     if(!enemies.length)spawnCampaignAt(false,0);
-    const a=enemies[0];player.x=0;player.z=-7;player.yaw=0;player.pitch=0;movePlayer(0);
+    const a=enemies[0];if(!a.mesh.visible){a.mesh.visible=true;registerActor(a)}player.x=0;player.z=-7;player.yaw=0;player.pitch=0;movePlayer(0);
     a.mesh.position.set(16,0,-7);a.speed=0;a.attackCD=0;a.visionWait=a.senseWait=a.routeWait=0;
     for(const [i,f] of friends.entries()){f.mesh.position.set(0,0,30+i*3);f.attackCD=1e6;}
     scene.updateMatrixWorld(true);return this.combatInspect()
@@ -119,6 +119,8 @@ window.testGame={
   hitFixture(){const a=enemies[0];actorDamage(a,12,'player');return this.combatInspect()},
   killFixture(){actorDamage(enemies[0],999,'player',true);return this.combatInspect()},
   damageFromEnemy(){shotAtPlayer(8,enemies[0]);updateVisualHud(0);},
+  squadInspect(){scene.updateMatrixWorld(true);return {ready:campaign?.squadReady,pending:campaign?.pending,alive:enemies.length,visible:enemies.filter(a=>a.mesh.visible).length,roster:enemies.map(a=>({role:a.role,meshRole:a.periodRig?.asset.role,triangles:a.periodRig?.asset.triangles,x:a.mesh.position.x,z:a.mesh.position.z,px:a.mesh.visible,registered:shootables.some(o=>o.userData.actor===a)})),hazards:squadHazards.map(h=>({kind:h.kind,x:h.x,z:h.z,t:h.remaining})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,hp:player.hp,allSafe:enemies.every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}},
+  specialistFixture(role){const a=enemies.find(e=>e.role===role);for(const e of [...enemies,...friends]){e.attackCD=1e6;e.speed=0;}player.x=0;player.z=-21;player.hp=100;player.invuln=0;campaign.pressureWait=0;a.mesh.position.set(0,0,-31);a.attackCD=0;a.visionWait=a.senseWait=0;movePlayer(0);scene.updateMatrixWorld(true);},
   missionPosition(x,z){player.x=x;player.z=z;player.yaw=0;player.pitch=0;movePlayer(0);scene.updateMatrixWorld(true)},
   display:()=>({full:!!fullscreenElement(),requested:landscapeRequested,aspect:camera.aspect,canvas:[renderer.domElement.width,renderer.domElement.height],game:[document.getElementById('game').clientWidth,document.getElementById('game').clientHeight],cssCanvas:[renderer.domElement.getBoundingClientRect().width,renderer.domElement.getBoundingClientRect().height]}),
   controls:()=>({ads:adsHeld,mx:input.mx,my:input.my,lx:input.lx,ly:input.ly,queued:input.fireQueued,settings:{...controlSettings},ratio:renderer.getPixelRatio(),resolution:{...resolutionState},canvas:[renderer.domElement.width,renderer.domElement.height],gameFire:input.gameFire,sprint:input.sprint}),
@@ -271,21 +273,22 @@ async function campaignPlay(browser,url){
  const capture=async(name)=>{if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.evaluate(()=>testGame.render());await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,name+'.png')});}};
  try{
   await page.locator('#modeCampaign').click();assert.equal(await page.locator('#missionBrief').isVisible(),true);
-  await page.locator('#difficulty').selectOption('recruit');assert.equal(await page.locator('#missionDifficultyHint').textContent(),'4 opponents');
-  await page.locator('#difficulty').selectOption('standard');assert.equal(await page.locator('#missionDifficultyHint').textContent(),'6 opponents');await capture('campaign-brief');
+  await page.locator('#difficulty').selectOption('recruit');assert.equal(await page.locator('#missionDifficultyHint').textContent(),'8 opponents');
+  await page.locator('#difficulty').selectOption('standard');assert.equal(await page.locator('#missionDifficultyHint').textContent(),'20 opponents');await capture('campaign-brief');
   await page.locator('#deploy').click();let m=await mission();assert.equal(m.mode,'campaign');assert.equal(m.campaign.stage,0);assert.deepEqual(m.marker,[0,.08,-21]);assert.equal((await snap(page)).round,0);assert.equal((await snap(page)).alive,0);await capture('campaign-approach');
-  await page.keyboard.down('w');await step(page,3.35);await page.keyboard.up('w');m=await mission();await capture('campaign-reached');assert.equal(m.campaign.stage,1,JSON.stringify({m,state:await snap(page)}));assert.ok(m.campaign.pending+m.campaign.spawned===6);assert.equal(m.actorsSafe,true);
+  await page.keyboard.down('w');await step(page,3.35);await page.keyboard.up('w');m=await mission();await capture('campaign-reached');assert.equal(m.campaign.stage,1,JSON.stringify({m,state:await snap(page)}));assert.ok(m.campaign.pending+m.campaign.spawned===20);assert.equal(m.actorsSafe,true);
   await page.locator('#pauseBtn').click();assert.equal(await page.locator('#pausePanel').isVisible(),true);let time=(await snap(page)).gameTime;await step(page,1);assert.equal((await snap(page)).gameTime,time);await page.locator('#resumeBtn').click();
-  for(let i=0;i<6;i++){
+  await step(page,.35);let squad=await page.evaluate(()=>testGame.squadInspect());assert.equal(squad.alive,20);assert.equal(squad.visible,20);assert.equal(squad.ready,true);
+  for(let i=0;i<20;i++){
    let state=await snap(page);for(let j=0;j<65&&!state.alive;j++){await step(page,.08);state=await snap(page)}
    assert.ok(state.alive>0,JSON.stringify(state));assert.equal((await mission()).campaign.stage,1);
-   await page.evaluate(()=>testGame.arrange());const prev=(await snap(page)).killsThisRun;await pressTrigger(page);assert.equal((await snap(page)).killsThisRun,prev+1);
+   await page.evaluate(()=>testGame.arrange());if((await snap(page)).ammo===0)await step(page,2.6);const prev=(await snap(page)).killsThisRun;await pressTrigger(page);assert.equal((await snap(page)).killsThisRun,prev+1);
   }
-  m=await mission();assert.equal(m.campaign.group,2);assert.equal(m.campaign.stage,2);assert.equal(m.campaign.pending,0);assert.equal(m.campaign.spawned,6);assert.deepEqual(m.marker,[28,.08,-21]);
+  m=await mission();assert.equal(m.campaign.group,1);assert.equal(m.campaign.stage,2);assert.equal(m.campaign.pending,0);assert.equal(m.campaign.spawned,20);assert.deepEqual(m.marker,[28,.08,-21]);
   assert.equal(m.results.completed,0);assert.equal((await snap(page)).save.best,0);
   // Controlled positioning at last objective start; actual movement along the entire east road.
   await page.evaluate(()=>testGame.missionPosition(0,-21));await capture('campaign-evacuation');await page.keyboard.down('d');await step(page,4.65);await page.keyboard.up('d');
-  m=await mission();assert.equal(m.campaign.outcome,'victory',JSON.stringify(m));assert.equal(m.results.completed,1);assert.equal(m.results.last.kills,6);assert.equal((await snap(page)).gameRunning,false);assert.equal(await page.locator('#resultTitle').textContent(),'MISSION COMPLETE');assert.equal(m.marker,null);assert.equal((await snap(page)).save.best,0);const credits=(await snap(page)).save.credits;assert.ok(credits>=123+250+6*65);await capture('campaign-victory');
+  m=await mission();assert.equal(m.campaign.outcome,'victory',JSON.stringify(m));assert.equal(m.results.completed,1);assert.equal(m.results.last.kills,20);assert.equal((await snap(page)).gameRunning,false);assert.equal(await page.locator('#resultTitle').textContent(),'MISSION COMPLETE');assert.equal(m.marker,null);assert.equal((await snap(page)).save.best,0);const credits=(await snap(page)).save.credits;assert.ok(credits>=123+250+20*65);await capture('campaign-victory');
   await step(page,1);assert.equal((await mission()).results.completed,1);assert.equal((await snap(page)).save.credits,credits);
   await page.locator('#resultRestart').click();m=await mission();assert.equal(m.campaign.stage,0);assert.equal((await snap(page)).player.hp,100);assert.equal((await snap(page)).ammo,8);
   await page.evaluate(()=>testGame.damagePlayer(100));assert.equal(await page.locator('#resultTitle').textContent(),'MISSION FAILED');assert.equal((await mission()).results.defeated,1);await capture('campaign-defeat');
@@ -294,7 +297,31 @@ async function campaignPlay(browser,url){
   await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();assert.equal((await snap(page)).round,1);await page.locator('#pauseBtn').click();await page.locator('#pauseMenu').click();assert.equal(await page.locator('#screen').isVisible(),true);
   await page.reload();await page.waitForFunction(()=>!!window.testGame&&!document.getElementById('deploy').disabled);
   m=await mission();assert.equal(m.results.completed,1);assert.equal(m.results.defeated,1);assert.equal((await snap(page)).save.credits,credits);assert.deepEqual(errors,[]);
-  console.log('PASS: campaign briefing/difficulty, keyboard approach, actual spawned 6 opponents/raycast eliminations, pause/resume, evacuation road traversal, victory bonus once, defeat/restart/menu, persistent results, Survival mode restart and quit');
+  console.log('PASS: campaign briefing/difficulty, keyboard approach, actual spawned 20 opponents/raycast eliminations, pause/resume, evacuation road traversal, victory bonus once, defeat/restart/menu, persistent results, Survival mode restart and quit');
+ }finally{await page.close()}
+}
+async function campaignSquad(browser,url){
+ const {page,errors}=await newGame(browser,url,'blocked',{campaign:true,mobile:true,quality:'performance',viewport:{width:844,height:390}});
+ const inspect=()=>page.evaluate(()=>testGame.squadInspect());
+ try{
+  await page.locator('#deploy').click();await page.evaluate(()=>testGame.missionPosition(0,-21));await step(page,.09);let staged=await inspect();
+  assert.ok(staged.pending>0&&!staged.ready&&staged.visible===0,JSON.stringify(staged));
+  await step(page,.40);let s=await inspect();assert.equal(s.alive,20);assert.equal(s.visible,20);assert.equal(s.ready,true);assert.equal(s.pending,0);
+  const counts=Object.fromEntries(['infantry','mortar','launcher','mg42'].map(r=>[r,s.roster.filter(a=>a.role===r).length]));
+  assert.deepEqual(counts,{infantry:15,mortar:2,launcher:1,mg42:2});
+  assert.ok(s.allSafe&&s.roster.every(a=>a.z<-35&&a.registered&&a.meshRole===a.role&&a.triangles<15000),JSON.stringify(s));
+  await page.evaluate(()=>testGame.render());s=await inspect();assert.ok(s.calls<300&&s.triangles<1000000,JSON.stringify({calls:s.calls,triangles:s.triangles}));
+  if(process.env.IRON_FRONT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'squad-20.png')});
+  console.log('PASS: 20 simultaneous campaign enemies; exact mixed roster, shared entry region and render budget',counts,'calls',s.calls,'triangles',s.triangles);
+  await step(page,1.2);s=await inspect();assert.ok(s.allSafe&&s.roster.some((a,i)=>a.z>staged.roster[i]?.z||a.z>-39));
+  for(const role of ['mortar','launcher']){
+   await page.evaluate(r=>testGame.specialistFixture(r),role);await step(page,.08);s=await inspect();assert.equal(s.hazards.length,1);assert.equal(s.hazards[0].kind,role);
+   const t=s.hazards[0].t;await page.locator('#pauseBtn').click();await step(page,1);assert.equal((await inspect()).hazards[0].t,t);await page.locator('#resumeBtn').click();
+   if(role==='mortar')await page.evaluate(()=>testGame.missionPosition(0,-10));await step(page,2.3);s=await inspect();assert.equal(s.hazards.length,0);assert.equal(role==='mortar'?s.hp===100:s.hp<100,true,JSON.stringify(s));
+  }
+  await page.evaluate(()=>testGame.specialistFixture('launcher'));await step(page,.08);assert.equal((await inspect()).hazards.length,1);
+  await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();assert.equal((await inspect()).hazards.length,0);assert.equal((await inspect()).alive,0);
+  assert.deepEqual(errors,[]);console.log('PASS: scripted specialist warnings, avoidable damage, pause and restart cleanup');
  }finally{await page.close()}
 }
 async function campaignCombat(browser,url){
@@ -490,4 +517,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_DISPLAY_ONLY)await landscapeDisplay(browser,url);else if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_SQUAD_ONLY)await campaignSquad(browser,url);else if(process.env.IRON_FRONT_DISPLAY_ONLY)await landscapeDisplay(browser,url);else if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

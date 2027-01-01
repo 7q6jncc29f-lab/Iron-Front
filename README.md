@@ -1,4 +1,4 @@
-IRON FRONT — NORMANDY (Part 1D.5 landscape display preview)
+IRON FRONT — NORMANDY (Part 1D.6 mixed enemy squad preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
@@ -8,10 +8,11 @@ UPLOAD TO GITHUB
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- Normandy campaign Standard and Veteran: one 20-enemy mixed squad (15 infantry, 2 mortar specialists, 1 rocket-launcher specialist, 2 MG42 gunners), staged together from one fictional village entry region. Recruit uses 8 opponents. Distinct original carried silhouettes, MG42 visual burst effect, bounded arcade danger-zone warnings for explosive specialists, coordinated group release and shared player-damage pacing.
 - Optional landscape/full-screen display from menu, HUD and pause. Native full-screen and orientation lock where supported; iPhone Safari fallback guides manual rotation and Open as Web App. Landscape controls adapt to available space and safe insets; portrait unchanged. Switching does not reload the game or alter saves.
 - Normandy campaign enemy infantry: original M42-inspired Waffen-SS spring camouflage smock, cloth-covered German steel helmet, lace-up front, hip pockets, leather equipment, field-grey trousers, and refined faces. Allies and Survival retain the previous rigs. Four shared draw groups; lighter Performance geometry. Museum collection references in ASSET_CREDITS.md.
 - Normandy campaign weapon pass: distinct original first-person visual profiles for all 15 unlockable weapons, staged cosmetic reload motions, sprint poses and shot-family visual effects with a lighter Performance setting. Prior legacy-mode viewmodels remain unchanged.
-- Normandy campaign combat pass: shared obstacle-aware navigation, static cover blocks NPC shots, guards and player receive appropriate NPC damage, two paced encounter groups and intermediate resupply, difficulty-based enemy firing pace, hit/defeat animation and directional damage feedback. No changes to other theatre content.
+- Normandy campaign combat pass: shared obstacle-aware navigation, static cover blocks NPC shots, guards and player receive appropriate NPC damage, single coordinated mixed encounter, difficulty-based enemy firing pace, hit/defeat animation and directional damage feedback. No changes to other theatre content.
 - Normandy Campaign is now the default and sole active development target. Existing Survival and other theatres are retained as legacy features for later reuse; this branch is the campaign template.
 - New touch movement, tap or hold ADS, fire-drag look, sprint, configurable sensitivity, input cancellation, controller dead zones, and adaptive mobile resolution. Per-run ammo retained when switching guns; automatic reload and delayed wave effects follow game time.
 - New original fictional Normandy campaign, Hold the Crossroads: briefing and three difficulties, approach/defend/evacuate objectives, distance indicator, victory/defeat, restart/menu and persistent mission results. Survival remains selectable. First victory per run awards 250 points.
@@ -53,5 +54,6 @@ DEVELOPMENT CHECKS
 - Campaign weapon regression: `IRON_FRONT_WEAPON_ONLY=1 node tests/survival-smoke.cjs` (all 15 rigs, six loading layouts, ADS, flash, staged reload, sprint, Performance). Combined Normandy regression: `IRON_FRONT_NORMANDY_GATE=1 node tests/survival-smoke.cjs`.
 - Campaign enemy graphics regression: `IRON_FRONT_ENEMY_ONLY=1 node tests/survival-smoke.cjs` (portrait, camo texture, unchanged allies, grounded skin, geometry budget and Performance).
 - Landscape and fullscreen regression: `IRON_FRONT_DISPLAY_ONLY=1 node tests/survival-smoke.cjs` (native Chromium fullscreen, unsupported iPhone-like fallback and rotation, camera resize, touch targets, save/ammo retention). Fullscreen from iPhone Safari depends on browser support; open the same preview in Safari, Add to Home Screen and enable Open as Web App to remove browser chrome. Installed app storage can differ from Safari storage.
+- Squad regression: `IRON_FRONT_SQUAD_ONLY=1 node tests/survival-smoke.cjs` (20 simultaneous actors, exact role mix, game-map collision, warning effects, render budget, pause and restart cleanup).
 - Physical iPhone and Xbox controller testing is still required; these tests are not equivalent to user playtesting.
 - See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.
