@@ -5,7 +5,11 @@ test('mission is finite, gated and spawn failures cannot clear defence',async()=
  assert.equal(m.stepCampaign(c,1,end,0,()=>true),null);assert.equal(c.stage,0);
  assert.equal(m.stepCampaign(c,1,cross,0,()=>true),'contact');assert.equal(c.pending,6);
  m.stepCampaign(c,1,cross,0,()=>false);assert.equal(c.pending,6);
- for(let i=0;i<6;i++)m.stepCampaign(c,1,cross,0,()=>true);
+ for(let i=0;i<3;i++)m.stepCampaign(c,1,cross,0,()=>true);
+ assert.equal(c.spawned,3);assert.equal(m.stepCampaign(c,5,cross,1,()=>true),null);assert.equal(c.spawned,3);
+ assert.equal(m.stepCampaign(c,.1,cross,0,()=>true),'reinforcements');assert.equal(c.group,2);
+ assert.equal(m.stepCampaign(c,1,cross,0,()=>true),null);assert.equal(c.spawned,3);
+ for(let i=0;i<3;i++)m.stepCampaign(c,2,cross,0,()=>true);
  assert.equal(c.pending,0);assert.equal(c.spawned,6);assert.equal(m.stepCampaign(c,1,cross,1,()=>true),null);
  assert.equal(m.stepCampaign(c,1,cross,0,()=>true),'clear');assert.equal(m.stepCampaign(c,1,end,0,()=>true),'victory');assert.equal(m.stepCampaign(c,1,end,0,()=>true),null);
 });

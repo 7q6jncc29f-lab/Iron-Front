@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.2 Normandy combat and pacing
+- Campaign-only NPC routing around static level obstacles via a shared grid distance field, actor separation and height-aware obstacle raycasts before fire. Enemies cannot damage the player through buildings; guard damage is applied separately.
+- Two groups per defense, brief regroup and resupply, difficulty affects group size and NPC firing tempo/pressure. Campaign HUD shows group and contextual objective guidance.
+- Original non-gory hit and fall reactions, immediate removal from hit detection and bounded cleanup; improved hit/elimination and directional damage feedback. Existing controls, armoury, playback and legacy modes retained.
+
 ## 2027-01-01 — Part 1D.1 Normandy gameplay template
 - Normandy Campaign is the default and exclusive active development target; legacy modes remain available unchanged except shared fixes.
 - Improved floating joystick, touch fire-drag look, buffered taps, toggle/hold aim, sprint, saved sensitivity, controller dead zones and disconnect handling. Input cleared when pausing, leaving the tab or losing pointer capture.

@@ -5,11 +5,11 @@ export const MISSION={id:'crossroads',name:'HOLD THE CROSSROADS',brief:'Reach th
  {id:'defend',title:'Defend the crossroads',point:{x:0,z:-21},radius:3.2},
  {id:'evacuate',title:'Reach evacuation',point:{x:28,z:-21},radius:3.2}
 ]};
-export const DIFFICULTIES={recruit:{name:'Recruit',opponents:4},standard:{name:'Standard',opponents:6},veteran:{name:'Veteran',opponents:8}};
+export const DIFFICULTIES={recruit:{name:'Recruit',opponents:4,tempo:1.3,pressure:.75},standard:{name:'Standard',opponents:6,tempo:1,pressure:1},veteran:{name:'Veteran',opponents:8,tempo:.85,pressure:1.2}};
 export const CAMPAIGN_SAVE='iron-front-campaign-v1';
 export function createCampaign(difficulty='standard'){
  if(!Object.hasOwn(DIFFICULTIES,difficulty))difficulty='standard';
- return {difficulty,stage:0,pending:0,spawnWait:0,spawned:0,outcome:null};
+ return {difficulty,stage:0,pending:0,spawnWait:0,spawned:0,group:0,groupLimit:0,outcome:null};
 }
 export function missionObjective(c){return MISSION.stages[c.stage]||MISSION.stages[2]}
 export function objectiveDistance(c,position){const {point}=missionObjective(c);return Math.hypot(point.x-position.x,point.z-position.z)}
@@ -17,13 +17,17 @@ export function objectiveDistance(c,position){const {point}=missionObjective(c);
 export function stepCampaign(c,dt,position,alive,spawn){
  if(!c||c.outcome)return null;
  if(c.stage===0&&objectiveDistance(c,position)<=MISSION.stages[0].radius){
-  c.stage=1;c.pending=DIFFICULTIES[c.difficulty].opponents;c.spawnWait=.05;return 'contact';
+  c.stage=1;c.pending=DIFFICULTIES[c.difficulty].opponents;c.group=1;c.groupLimit=Math.ceil(c.pending/2);c.spawnWait=.05;return 'contact';
  }
  if(c.stage===1){
   if(c.pending>0){
+   if(c.group===1&&c.spawned>=c.groupLimit){
+    if(alive>0)return null;
+    c.group=2;c.groupLimit=DIFFICULTIES[c.difficulty].opponents;c.spawnWait=2.2;return 'reinforcements';
+   }
    c.spawnWait-=dt;
    if(c.spawnWait<=0){
-    if(spawn(c.spawned)){c.pending--;c.spawned++;c.spawnWait=.7;}
+    if(spawn(c.spawned)){c.pending--;c.spawned++;c.spawnWait=.85*DIFFICULTIES[c.difficulty].tempo;}
     else c.spawnWait=.35;
    }
    return null;

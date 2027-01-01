@@ -46,3 +46,6 @@ Six fictional game gunfire one-shots generated for this project using OpenAI Sou
 ## Part 1C.1 — campaign
 
 Original fictional mission and procedural objective ring/marker authored for this project. No new third-party assets or music.
+
+## Part 1D.2 — campaign combat
+Original procedural NPC navigation, hit/fall poses and HUD feedback; no new third-party assets or sounds.

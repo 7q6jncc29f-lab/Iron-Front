@@ -99,6 +99,20 @@ window.testGame={
   view(x,z,yaw,pitch=0){player.x=x;player.z=z;player.yaw=yaw;player.pitch=pitch;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera)},
   inspectView(){viewScene.updateMatrixWorld(true);let triangles=0,meshes=0;viewRig?.root.traverse(o=>{if(o.isMesh){triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;meshes++}});return {present:!!viewRig,overlay:viewGun.parent===viewScene,triangles,meshes,ads:viewRig?.adsBlend,x:viewRig?.root.position.x,y:viewRig?.root.position.y,gesture:viewRig?.reloadPose,flash:viewRig?.flash.visible,smoke:viewRig?.smoke.filter(s=>s.mesh.visible).length,muzzle:viewRig?.muzzle.getWorldPosition(new THREE.Vector3()).toArray(),ammo,reserve,quality:graphicsMode}},
   mission:()=>({mode:activeMode,selectedMode,campaign:campaign?{...campaign}:null,results:JSON.parse(JSON.stringify(campaignResults)),marker:campaignMarker?campaignMarker.position.toArray():null,actorsSafe:[...friends,...enemies].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}),
+  combatFixture(){
+    // Actual campaign opponent in the authored village, with a solid house between actors.
+    campaign.pending=0;for(const a of enemies.slice(1)) {unregisterActor(a);enemies.splice(enemies.indexOf(a),1)}
+    if(!enemies.length)spawnCampaignAt(false,0);
+    const a=enemies[0];player.x=0;player.z=-7;player.yaw=0;player.pitch=0;movePlayer(0);
+    a.mesh.position.set(16,0,-7);a.speed=0;a.attackCD=0;a.visionWait=a.senseWait=a.routeWait=0;
+    for(const [i,f] of friends.entries()){f.mesh.position.set(0,0,30+i*3);f.attackCD=1e6;}
+    scene.updateMatrixWorld(true);return this.combatInspect()
+  },
+  combatInspect(){const a=enemies[0];return {enemy:a?{x:a.mesh.position.x,z:a.mesh.position.z,hp:a.health,cd:a.attackCD,hit:a.periodRig?.hit,clear:!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7),sight:campaignSight(a.mesh.position,player)}:null,playerHp:player.hp,fallen:fallen.map(f=>({t:f.t,angle:f.a.mesh.rotation.z,attached:!!f.a.mesh.parent,registered:shootables.some(o=>o.userData.actor===f.a)})),navigation:campaignNav?.stats(),allSafe:[...enemies,...friends].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7)),group:campaign?.group}},
+  enableEnemyMovement(){enemies[0].speed=2.2;enemies[0].attackCD=1e6;},
+  hitFixture(){const a=enemies[0];actorDamage(a,12,'player');return this.combatInspect()},
+  killFixture(){actorDamage(enemies[0],999,'player',true);return this.combatInspect()},
+  damageFromEnemy(){shotAtPlayer(8,enemies[0]);updateVisualHud(0);},
   missionPosition(x,z){player.x=x;player.z=z;player.yaw=0;player.pitch=0;movePlayer(0);scene.updateMatrixWorld(true)},
   controls:()=>({ads:adsHeld,mx:input.mx,my:input.my,lx:input.lx,ly:input.ly,queued:input.fireQueued,settings:{...controlSettings},ratio:renderer.getPixelRatio(),resolution:{...resolutionState},canvas:[renderer.domElement.width,renderer.domElement.height],gameFire:input.gameFire,sprint:input.sprint}),
   simulateSlowFrames(){for(let i=0;i<100;i++)measureFrame(50);return this.controls()},
@@ -235,11 +249,11 @@ async function campaignPlay(browser,url){
   await page.keyboard.down('w');await step(page,3.35);await page.keyboard.up('w');m=await mission();await capture('campaign-reached');assert.equal(m.campaign.stage,1,JSON.stringify({m,state:await snap(page)}));assert.ok(m.campaign.pending+m.campaign.spawned===6);assert.equal(m.actorsSafe,true);
   await page.locator('#pauseBtn').click();assert.equal(await page.locator('#pausePanel').isVisible(),true);let time=(await snap(page)).gameTime;await step(page,1);assert.equal((await snap(page)).gameTime,time);await page.locator('#resumeBtn').click();
   for(let i=0;i<6;i++){
-   let state=await snap(page);for(let j=0;j<40&&!state.alive;j++){await step(page,.08);state=await snap(page)}
+   let state=await snap(page);for(let j=0;j<65&&!state.alive;j++){await step(page,.08);state=await snap(page)}
    assert.ok(state.alive>0,JSON.stringify(state));assert.equal((await mission()).campaign.stage,1);
    await page.evaluate(()=>testGame.arrange());const prev=(await snap(page)).killsThisRun;await pressTrigger(page);assert.equal((await snap(page)).killsThisRun,prev+1);
   }
-  m=await mission();assert.equal(m.campaign.stage,2);assert.equal(m.campaign.pending,0);assert.equal(m.campaign.spawned,6);assert.deepEqual(m.marker,[28,.08,-21]);
+  m=await mission();assert.equal(m.campaign.group,2);assert.equal(m.campaign.stage,2);assert.equal(m.campaign.pending,0);assert.equal(m.campaign.spawned,6);assert.deepEqual(m.marker,[28,.08,-21]);
   assert.equal(m.results.completed,0);assert.equal((await snap(page)).save.best,0);
   // Controlled positioning at last objective start; actual movement along the entire east road.
   await page.evaluate(()=>testGame.missionPosition(0,-21));await capture('campaign-evacuation');await page.keyboard.down('d');await step(page,4.65);await page.keyboard.up('d');
@@ -253,6 +267,25 @@ async function campaignPlay(browser,url){
   await page.reload();await page.waitForFunction(()=>!!window.testGame&&!document.getElementById('deploy').disabled);
   m=await mission();assert.equal(m.results.completed,1);assert.equal(m.results.defeated,1);assert.equal((await snap(page)).save.credits,credits);assert.deepEqual(errors,[]);
   console.log('PASS: campaign briefing/difficulty, keyboard approach, actual spawned 6 opponents/raycast eliminations, pause/resume, evacuation road traversal, victory bonus once, defeat/restart/menu, persistent results, Survival mode restart and quit');
+ }finally{await page.close()}
+}
+async function campaignCombat(browser,url){
+ const {page,errors}=await newGame(browser,url,'blocked',{campaign:true,mobile:true,quality:'performance',viewport:{width:390,height:844}});
+ const inspect=()=>page.evaluate(()=>testGame.combatInspect());
+ try{
+  await page.locator('#deploy').click();await page.keyboard.down('w');await step(page,3.4);await page.keyboard.up('w');await step(page,.15);
+  let state=await page.evaluate(()=>testGame.combatFixture());assert.ok(state.enemy.clear);assert.equal(state.enemy.sight,false,JSON.stringify(state));const hp=state.playerHp;
+  await step(page,2);state=await inspect();assert.equal(state.playerHp,hp);assert.ok(state.enemy.cd<=0,'wall should prevent enemy firing');
+  await page.evaluate(()=>testGame.enableEnemyMovement());let maxZ=0,visible=false;
+  for(let i=0;i<48;i++){await step(page,.35);state=await inspect();assert.ok(state.enemy.clear,'opponent traversed solid geometry');maxZ=Math.max(maxZ,Math.abs(state.enemy.z+7));if(state.enemy.sight){visible=true;break}}
+  assert.ok(visible&&maxZ>2,JSON.stringify(state));assert.ok(state.navigation.builds>0);
+  console.log('PASS: real campaign enemy behind building does not shoot through it, moves around solid geometry to clear sight',JSON.stringify(state.enemy));
+  await page.evaluate(()=>testGame.damageFromEnemy());assert.ok(Number(await page.locator('#damageDirection').evaluate(e=>e.style.opacity))>.5);
+  await step(page,1.2);assert.equal(await page.locator('#damageDirection').evaluate(e=>e.style.opacity),'0');
+  state=await page.evaluate(()=>testGame.hitFixture());assert.equal(state.enemy.hit,1);await step(page,.12);state=await inspect();assert.ok(state.enemy.hit>0&&state.enemy.hit<1);
+  state=await page.evaluate(()=>testGame.killFixture());assert.equal(state.fallen.length,1);assert.equal(state.fallen[0].registered,false);assert.equal(state.fallen[0].attached,true);assert.match(await page.locator('#hitlabel').textContent(),/ENEMY DOWN/);
+  await step(page,.35);state=await inspect();assert.ok(Math.abs(state.fallen[0].angle)>.5);await step(page,4.8);assert.equal((await inspect()).fallen.length,0);
+  assert.deepEqual(errors,[]);console.log('PASS: directional damage indicator, non-gory hit reaction, immediate hitbox removal and bounded fall animation/disposal');
  }finally{await page.close()}
 }
 async function audioUnlock(browser,url){
@@ -359,4 +392,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

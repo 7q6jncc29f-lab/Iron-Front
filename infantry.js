@@ -242,10 +242,11 @@ export function poseNormandyInfantry(actor,delta,moving,speed=0,aiming=false){
   rig.aim+=((aiming?1:0)-rig.aim)*smooth;
   rig.phase+=Math.max(0,delta)*(3.2+Math.min(speed,2.5)*2.5);
   rig.recoil=Math.max(0,rig.recoil-delta*4.5);
+  rig.hit=Math.max(0,(rig.hit||0)-delta*4.2);
   const b=rig.bones,amp=rig.gait,t=rig.phase;
   b[0].position.set(.017*Math.sin(t)*amp,.995-.018*amp+Math.cos(t*2)*.012*amp,0);
   b[0].rotation.set(-.015*amp,0,.017*Math.sin(t)*amp);
-  b[1].rotation.set(-.08*amp+rig.recoil*.08+Math.sin(t*2)*.006,.025*Math.sin(t)*amp,-.018*Math.sin(t)*amp);
+  b[1].rotation.set(-.08*amp+rig.recoil*.08+rig.hit*.15+Math.sin(t*2)*.006,.025*Math.sin(t)*amp,-.018*Math.sin(t)*amp+rig.hit*.12);
   b[2].rotation.set(.015*Math.sin(t*1.3)-b[1].rotation.x*.45,.024*Math.sin(t*.7),.012*Math.cos(t*.8));
   for(const [index,side,offset] of [[3,-1,0],[6,1,Math.PI]]){
     const cycle=t+offset,z=Math.cos(cycle)*.21*amp,lift=Math.max(0,Math.sin(cycle))*.115*amp;

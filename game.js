@@ -3,13 +3,14 @@
 'use strict';
 import * as THREE from 'three';
 import { stickVector, readControlSettings, resolutionCap, adjustResolution } from './controls.js?v=1d1';
-import { MISSION, DIFFICULTIES, createCampaign, missionObjective, objectiveDistance, stepCampaign, loadCampaignResults, saveCampaignResult, durationLabel } from './campaign.js?v=1c1';
+import { MISSION, DIFFICULTIES, createCampaign, missionObjective, objectiveDistance, stepCampaign, loadCampaignResults, saveCampaignResult, durationLabel } from './campaign.js?v=1d2';
+import { createNavigation } from './navigation.js?v=1d2';
 import { primeAudio, fireSound, blastSound, getVolume, setVolume, inspectAudio } from './audio.js?v=audio1';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { buildNormandy, normandyBlocked, findNormandySpawn } from './normandy.js?v=1b1';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView } from './viewmodel.js?v=1b3';
-import { createNormandyInfantry, poseNormandyInfantry, disposeNormandyInfantry } from './infantry.js?v=1b2';
+import { createNormandyInfantry, poseNormandyInfantry, disposeNormandyInfantry } from './infantry.js?v=1d2';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
 const isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
 const controlSettings=readControlSettings({getItem:k=>localStorage.getItem(k)});
@@ -149,6 +150,8 @@ const save=loadSave();const persist=()=>{try{localStorage.setItem(SAVE_KEY,JSON.
 let theatre='normandy', gameRunning=false, paused=false, isDead=false, armFromGame=false, round=0, killsThisRun=0, gameTime=0, nextWaveAt=0, pendingSpawns=0, spawnTimer=0, waveStarted=0, lastFrame=performance.now(), dt=0, shotAt=0, reloadDone=0, grenadeCount=3, fireHeld=false, adsHeld=false, gunBob=0, weaponKick=0, damageOpacity=0, flashOpacity=0, statusUntil=0, statusText='', announUntil=0, announText='', announSub='';
 let selectedMode='campaign',activeMode='campaign',difficulty='standard',campaign=null,campaignMarker=null,runSerial=0,pausedBeforeArm=false;
 const campaignResults=loadCampaignResults();
+let campaignNav=null,fallen=[],damageBearing=null,damageBearingUntil=0;
+const npcRay=new THREE.Raycaster(),npcStart=new THREE.Vector3(),npcEnd=new THREE.Vector3(),npcDir=new THREE.Vector3();
 let rocketAt=0;let autoReloadAt=0;const runAmmo=new Map();
 let gun=WEAPONS.find(w=>w.id===save.selected)||WEAPONS[0], ammo=gun.mag,reserve=gun.stock;
 let player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};
@@ -228,7 +231,7 @@ function makeBarricade(x,z,theme,rot=0){const g=group(worldRoot,x,0,z);g.rotatio
 function makeCrate(x,z,theme){let g=group(worldRoot,x,0,z),r=rand(.9,1.4);g.rotation.y=rand(0,TAU);box(g,r,r,r,0,r/2,0,0x655640);for(let side of [-1,1]){box(g,r,.09,.09,0,r*.22,side*r*.51,0xa58f64);box(g,r,.09,.09,0,r*.74,side*r*.51,0xa58f64);box(g,.09,r,.09,side*r*.46,r/2,r*.51,0x392f25)}obstacles.push({x,z,r:r*.52});return g}
 function makeGrass(theme){const n=isTouch?230:510,geo=new THREE.PlaneGeometry(.16,rand(.3,.9)),mat=new THREE.MeshStandardMaterial({color:theatre==='eastern'?0x92958c:theatre==='africa'?0x89825a:0x506b48,side:THREE.DoubleSide,transparent:true,opacity:.85});const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;let q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();for(let i=0;i<n;i++){let x=rand(-100,100),z=rand(-100,100),a=rand(0,TAU);if(Math.abs(x)<7||Math.abs(z)<6){x+=x<0?-9:9;z+=z<0?-7:7}v.set(x,.18,z);q.setFromEuler(new THREE.Euler(-rand(.04,.28),a,0));sc.set(rand(.8,1.5),rand(.75,2),1);sampleMat.compose(v,q,sc);m.setMatrixAt(i,sampleMat)}m.instanceMatrix.needsUpdate=true;worldRoot.add(m)}
 function makeWire(x,z,len=9){const g=group(worldRoot,x,0,z);for(let i=0;i<=len;i+=2)box(g,.12,1.3,.12,i-len/2,.65,0,0x747875);for(let j=0;j<3;j++)box(g,len,.025,.025,0,.25+j*.38,0,0x81817c);return g}
-function makeWorld(){for(let a of [...enemies,...friends,...tanks,...planes])unregisterActor(a);enemies=[];friends=[];tanks=[];planes=[];for(const shot of shots){if(shot.mesh?.parent)shot.mesh.parent.remove(shot.mesh)}shots=[];for(let e of effects){if(e.mesh?.parent)e.mesh.parent.remove(e.mesh);if(e.dispose)e.mesh.material?.dispose?.()}effects=[];shootables=[];blockers=[];obstacles=[];worldMeshes=[];while(worldRoot.children.length){let o=worldRoot.children[0];worldRoot.remove(o);o.traverse?.(x=>{if(x.geometry&&!Array.from(geoms.values()).includes(x.geometry))x.geometry.dispose();if(x.material&&!Array.from(mats.values()).includes(x.material)&&x.material!==ground?.material){if(Array.isArray(x.material))x.material.forEach(m=>m.dispose());else x.material.dispose()}})}if(textureGround)textureGround.dispose();if(ground?.material)ground.material.dispose();textureGround=null;ground=null;worldRoot.userData={};let theme=THEATRES[theatre];makeCanvasFog(theme);if(theatre==='normandy'){ground=buildNormandy(worldRoot,blockers,obstacles,graphicsMode);worldMeshes.push(ground);sun.shadow.needsUpdate=true;return;}groundPlane(theme);box(worldRoot,8,.02,360,0,.018,0,theme.road);box(worldRoot,360,.02,8,0,.021,0,theme.road);for(let i=0;i<22;i++){let x=rand(-140,140),z=rand(-140,140);if(Math.abs(x)<28&&Math.abs(z)<28)continue;makeBuilding(x,z,theme,Math.random()<.4,rand(0,PI/2))}for(let i=0;i<48;i++){const x=rand(-130,130),z=rand(-130,130);if(Math.abs(x)<13&&Math.abs(z)<13)continue;const tooClose=obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2);if(!tooClose)makeTree(x,z,theme,theatre==='africa'?(i%4===0?'palm':'oak'):theatre==='eastern'?'pine':theatre==='pacific'?(i%3===0?'palm':'oak'):'oak')}for(let i=0;i<12;i++){let x=rand(-55,55),z=rand(-55,55);if(Math.abs(x)<8&&Math.abs(z)<8)continue;if(i%3===0)makeBarricade(x,z,theme,rand(0,TAU));else makeCrate(x,z,theme)}for(let i=0;i<15;i++){let x=rand(-70,70),z=rand(-70,70);if(Math.hypot(x,z)>14)makeCrater(x,z,rand(1,2.8),theme)}for(let i=0;i<8;i++)makeWire(rand(-60,60),rand(-60,60),randi(5,11));makeGrass(theme);for(let i=0;i<8;i++){let a=rand(0,TAU),d=rand(12,26);makeBarricade(Math.sin(a)*d,Math.cos(a)*d,theme,a)}
+function makeWorld(){clearFallen();campaignNav=null;for(let a of [...enemies,...friends,...tanks,...planes])unregisterActor(a);enemies=[];friends=[];tanks=[];planes=[];for(const shot of shots){if(shot.mesh?.parent)shot.mesh.parent.remove(shot.mesh)}shots=[];for(let e of effects){if(e.mesh?.parent)e.mesh.parent.remove(e.mesh);if(e.dispose)e.mesh.material?.dispose?.()}effects=[];shootables=[];blockers=[];obstacles=[];worldMeshes=[];while(worldRoot.children.length){let o=worldRoot.children[0];worldRoot.remove(o);o.traverse?.(x=>{if(x.geometry&&!Array.from(geoms.values()).includes(x.geometry))x.geometry.dispose();if(x.material&&!Array.from(mats.values()).includes(x.material)&&x.material!==ground?.material){if(Array.isArray(x.material))x.material.forEach(m=>m.dispose());else x.material.dispose()}})}if(textureGround)textureGround.dispose();if(ground?.material)ground.material.dispose();textureGround=null;ground=null;worldRoot.userData={};let theme=THEATRES[theatre];makeCanvasFog(theme);if(theatre==='normandy'){ground=buildNormandy(worldRoot,blockers,obstacles,graphicsMode);worldMeshes.push(ground);sun.shadow.needsUpdate=true;return;}groundPlane(theme);box(worldRoot,8,.02,360,0,.018,0,theme.road);box(worldRoot,360,.02,8,0,.021,0,theme.road);for(let i=0;i<22;i++){let x=rand(-140,140),z=rand(-140,140);if(Math.abs(x)<28&&Math.abs(z)<28)continue;makeBuilding(x,z,theme,Math.random()<.4,rand(0,PI/2))}for(let i=0;i<48;i++){const x=rand(-130,130),z=rand(-130,130);if(Math.abs(x)<13&&Math.abs(z)<13)continue;const tooClose=obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+2);if(!tooClose)makeTree(x,z,theme,theatre==='africa'?(i%4===0?'palm':'oak'):theatre==='eastern'?'pine':theatre==='pacific'?(i%3===0?'palm':'oak'):'oak')}for(let i=0;i<12;i++){let x=rand(-55,55),z=rand(-55,55);if(Math.abs(x)<8&&Math.abs(z)<8)continue;if(i%3===0)makeBarricade(x,z,theme,rand(0,TAU));else makeCrate(x,z,theme)}for(let i=0;i<15;i++){let x=rand(-70,70),z=rand(-70,70);if(Math.hypot(x,z)>14)makeCrater(x,z,rand(1,2.8),theme)}for(let i=0;i<8;i++)makeWire(rand(-60,60),rand(-60,60),randi(5,11));makeGrass(theme);for(let i=0;i<8;i++){let a=rand(0,TAU),d=rand(12,26);makeBarricade(Math.sin(a)*d,Math.cos(a)*d,theme,a)}
  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(330,18,12),new THREE.MeshBasicMaterial({color:theme.sky,side:THREE.BackSide,fog:false}));worldRoot.add(skyDome);
 }
 function buildLegacySoldier(ally=false){let t=THEATRES[theatre],g=group(worldRoot),uniform=ally?t.ally:t.enemy,boots=0x35352f,skin=choose([0xc8a47e,0xa78569,0x9d785a]),gear=ally?0x5a5e42:0x444a38;const legL=group(g,-.2,.67,0),legR=group(g,.2,.67,0);box(legL,.29,.94,.34,0,-.3,0,uniform);box(legR,.29,.94,.34,0,-.3,0,uniform);box(legL,.32,.23,.52,0,-.73,.08,boots);box(legR,.32,.23,.52,0,-.73,.08,boots);let torso=box(g,.87,.92,.49,0,1.4,0,uniform);box(g,.83,.18,.53,0,1.03,0,gear);box(g,.5,.67,.15,.03,1.38,.29,gear);box(g,.16,.9,.12,-.3,1.4,-.32,0x9e906b);const head=orb(g,.285,0,2.065,.035,skin);head.scale.set(1,.99,.88);const helmet=orb(g,.345,0,2.27,-.005,ally?0x666d55:0x444d43);helmet.scale.set(1,.58,1.08);cyl(g,.35,.35,.07,0,2.17,.01,ally?0x666d55:0x444d43);const leftArm=group(g,-.57,1.77,0),rightArm=group(g,.56,1.77,0);box(leftArm,.26,.78,.32,0,-.31,.12,uniform,1.05);box(rightArm,.26,.77,.32,0,-.3,.12,uniform,.91);box(g,.13,.13,1.75,.24,1.45,.72,0x33302a,.13);box(g,.2,.2,.6,.24,1.45,1.38,0x4c4336,.13);box(g,.25,.38,.35,0,1.5,-.4,gear);const shadow=new THREE.Mesh(new THREE.CircleGeometry(.7,14),new THREE.MeshBasicMaterial({color:0x11140e,transparent:true,opacity:.2,depthWrite:false}));shadow.rotation.x=-PI/2;shadow.position.y=.03;g.add(shadow);return {mesh:g,legs:[legL,legR],head,helmet,ally,health:ally?150:100,maxHp:ally?150:100,attackCD:rand(.5,2),speed:rand(1.25,2.15),strafe:Math.random()<.5?-1:1,phase:rand(0,TAU),flash:0,lastHit:0,type:'soldier',dead:false}}
@@ -251,9 +254,20 @@ function buildPlane(ally=false){const g=group(worldRoot),dark=ally?0x61746d:(the
 function spawnPlane(ally=false){const a=buildPlane(ally),angle=a.angle,dist=155;a.mesh.position.set(player.x+Math.sin(angle)*dist,35,player.z+Math.cos(angle)*dist);a.mesh.rotation.y=angle+PI;planes.push(a);announce(ally?'AIR SUPPORT INBOUND':'ENEMY AIR RAID',ally?'FRIENDLY FIGHTER COVER':'TAKE COVER — INCOMING AIRCRAFT',2.7);return a}
 function worldPos(a){return a.mesh.position}
 function distToPlayer(x,z){return Math.hypot(x-player.x,z-player.z)}
-function actorDamage(target,dmg,kind='bullet',head=false){if(!target||target.dead||target.ally)return;target.health-=dmg;if(kind==='player'){if(head)feed('HEADSHOT +25');crossHit(head);}if(target.health<=0){killActor(target,kind,head)}else if(target.type==='soldier'){target.mesh.position.y=Math.min(.08,(Math.random()*.08));}}
+function actorDamage(target,dmg,kind='bullet',head=false){if(!target||target.dead||target.ally)return;target.health-=dmg;if(kind==='player'){if(head&&activeMode!=='campaign')feed('HEADSHOT +25');if(activeMode==='campaign')campaignHit(head,target.health<=0,target.type==='tank'?250:head?90:65);else crossHit(head);}if(target.health<=0){killActor(target,kind,head)}else if(target.type==='soldier'){if(activeMode==='campaign'&&target.periodRig)target.periodRig.hit=1;else target.mesh.position.y=Math.min(.08,(Math.random()*.08));}}
 function killActor(target,kind='player',head=false){if(target.dead)return;target.dead=true;let wasEnemy=!target.ally;if(wasEnemy){let p=target.type==='tank'?250:head?90:65;if(kind==='player'){addPoints(p);killsThisRun++;save.kills++;persist();feed((target.type==='tank'?'TANK DESTROYED':'ENEMY DOWN')+` +${p}`)}else{feed(target.type==='tank'?'ALLY DESTROYED ENEMY TANK':'ALLIED FORCES ELIMINATED ENEMY');}if(target.type==='tank')explosion(target.mesh.position.clone().add(new THREE.Vector3(0,1.6,0)),3.5,0xffaa56,true);else spark(target.mesh.position.clone().add(new THREE.Vector3(0,1.4,0)),0xf4a24c,12)}
- unregisterActor(target);if(target.type==='soldier'){let arr=target.ally?friends:enemies;let idx=arr.indexOf(target);if(idx>=0)arr.splice(idx,1)}else if(target.type==='tank'){let idx=tanks.indexOf(target);if(idx>=0)tanks.splice(idx,1)}updateHud()}
+ if(activeMode==='campaign'&&target.periodRig)fallCampaignActor(target);else unregisterActor(target);if(target.type==='soldier'){let arr=target.ally?friends:enemies;let idx=arr.indexOf(target);if(idx>=0)arr.splice(idx,1)}else if(target.type==='tank'){let idx=tanks.indexOf(target);if(idx>=0)tanks.splice(idx,1)}updateHud()}
+function fallCampaignActor(a){
+ a.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i>=0)shootables.splice(i,1);if(o.userData.actor===a)delete o.userData.actor}});
+ a.periodRig.hit=0;poseNormandyInfantry(a,.12,false);fallen.push({a,t:0,side:a.strafe||1});
+ if(fallen.length>6)unregisterActor(fallen.shift().a);
+}
+function clearFallen(){for(const f of fallen)unregisterActor(f.a);fallen=[]}
+function updateFallen(dt){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i];f.t+=dt;let t=clamp(f.t/.48,0,1);t=t*t*(3-2*t);f.a.mesh.rotation.z=f.side*1.47*t;f.a.mesh.position.y=.11*t;f.a.mesh.updateMatrixWorld(true);if(f.t>4.5){unregisterActor(f.a);fallen.splice(i,1)}}}
+function campaignHit(head,down,points){
+ clearTimeout(hitLabelTimer);$('cross').classList.add('hit');$('cross').classList.toggle('eliminated',down);$('hitlabel').textContent=down?'ENEMY DOWN +'+points:head?'HEADSHOT':'HIT';$('hitlabel').classList.add('visible');
+ hitLabelTimer=setTimeout(()=>{$('cross').classList.remove('hit','eliminated');$('hitlabel').classList.remove('visible')},down?650:230);
+}
 function nearestEnemy(x,z){let min=1e9,best=null;for(let e of enemies)if(!e.dead){let d=Math.hypot(e.mesh.position.x-x,e.mesh.position.z-z);if(d<min){min=d;best=e}}for(let e of tanks)if(!e.ally&&!e.dead){let d=Math.hypot(e.mesh.position.x-x,e.mesh.position.z-z);if(d<min){min=d;best=e}}return best}
 function nearestAlly(x,z){let min=1e9,best=null;for(let e of friends)if(!e.dead){let d=Math.hypot(e.mesh.position.x-x,e.mesh.position.z-z);if(d<min){min=d;best=e}}for(let e of tanks)if(e.ally&&!e.dead){let d=Math.hypot(e.mesh.position.x-x,e.mesh.position.z-z);if(d<min){min=d;best=e}}return best}
 const cssToast=$('toast');let toastUntil=0;
@@ -277,7 +291,7 @@ function smokePuff(pos,size=1,count=4){
 function casing(){if(graphicsMode==='performance'||effects.length>125)return;const m=new THREE.Mesh(geomCyl(.035,.035,.13,6),new THREE.MeshStandardMaterial({color:0xb18a48,metalness:.65,roughness:.4}));m.position.copy(camera.position).add(new THREE.Vector3(.32,-.17,-.45).applyQuaternion(camera.quaternion));if(viewRig)m.scale.setScalar(.38);scene.add(m);effects.push({mesh:m,ttl:.38,initial:.38,vel:new THREE.Vector3(rand(.4,1.7),rand(.2,.9),rand(-.5,.5)),gravity:6,dispose:true});}
 function playExplosionSound(){blastSound()}
 let cameraShake=0;
-function shotAtPlayer(damage,source){if(player.hp<=0||player.invuln>0)return;player.hp=clamp(player.hp-damage,0,100);damageOpacity=Math.max(damageOpacity,.7);cameraShake=.08;updateHud();if(player.hp<=0)endGame()}
+function shotAtPlayer(damage,source){if(player.hp<=0||player.invuln>0)return;player.hp=clamp(player.hp-damage,0,100);damageOpacity=Math.max(damageOpacity,.7);cameraShake=.08;if(activeMode==='campaign'&&source?.mesh){damageBearing={x:source.mesh.position.x,z:source.mesh.position.z};damageBearingUntil=gameTime+1.05;}updateHud();if(player.hp<=0)endGame()}
 function missileImpact(pos,power=8,enemy=true){explosion(pos,power/2,0xffae62,true);if(enemy){let d=distToPlayer(pos.x,pos.z);if(d<power)shotAtPlayer(Math.ceil((power-d)/power*29),'explosion')}else{for(let e of [...enemies,...tanks])if(!e.ally&&!e.dead){let d=Math.hypot(e.mesh.position.x-pos.x,e.mesh.position.z-pos.z);if(d<power)actorDamage(e,Math.round((power-d)/power*180),'air')}}}
 function throwGrenade(){if(!gameRunning||paused||grenadeCount<=0)return;grenadeCount--;updateHud();const g=new THREE.Group(),core=orb(g,.21,0,0,0,0x384c32);scene.add(g);let dir=new THREE.Vector3();camera.getWorldDirection(dir);dir.y=.25;dir.normalize();g.position.copy(camera.position).addScaledVector(dir,1.2);shots.push({type:'grenade',mesh:g,vel:dir.multiplyScalar(20),ttl:2.25,bounce:0});toast(`${grenadeCount} GRENADES REMAIN`)}
 function updateProjectiles(delta){for(let i=shots.length-1;i>=0;i--){let s=shots[i];s.ttl-=delta;if(s.type==='grenade'){s.vel.y-=15*delta;s.mesh.position.addScaledVector(s.vel,delta);s.mesh.rotation.x+=delta*8;if(s.mesh.position.y<.25){s.mesh.position.y=.25;s.vel.y*=-.35;s.vel.x*=.7;s.vel.z*=.7}}else if(s.type==='shell'){s.mesh.position.addScaledVector(s.vel,delta);s.mesh.rotation.x+=delta*.5;if(s.mesh.position.y<.2)s.ttl=0}else if(s.type==='rocket'){s.mesh.position.addScaledVector(s.vel,delta)}if(s.ttl<=0){if(s.type==='grenade'){missileImpact(s.mesh.position.clone(),12,false);for(let e of [...enemies,...tanks]){if(!e.ally&&!e.dead){let d=e.mesh.position.distanceTo(s.mesh.position);if(d<11)actorDamage(e,Math.max(0,Math.round(340*(1-d/11))),'player')}}}else if(s.type==='shell')missileImpact(s.mesh.position.clone(),9,s.enemy);else if(s.type==='rocket')missileImpact(s.mesh.position.clone(),16,s.enemy);scene.remove(s.mesh);shots.splice(i,1)}}}
@@ -299,7 +313,83 @@ function playerStepBlocked(x,z){
 function soldierCanStep(a,x,z){
   return !nearObstacle(x,z,.7)&&!entersSoldierSpace(a.mesh.position.x,a.mesh.position.z,x,z,player.x,player.z);
 }
-function updateSoldiers(delta){for(let a of [...enemies,...friends]){if(a.dead)continue;let ap=a.mesh.position;const oldX=ap.x,oldZ=ap.z;let target=a.ally?nearestEnemy(ap.x,ap.z):nearestAlly(ap.x,ap.z);let tx=target?target.mesh.position.x:player.x,tz=target?target.mesh.position.z:player.z;const dx=tx-ap.x,dz=tz-ap.z,d=Math.hypot(dx,dz),toward=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,toward,delta*2.4);a.attackCD-=delta;if(a.coverCycle===undefined){a.coverCycle=rand(0,TAU);a.coverShift=rand(.7,2.1)}a.coverCycle+=delta*a.coverShift;
+// Original Normandy game characters: shared navigation, actual static cover checks,
+// separate guard and player damage. Legacy theatre behavior is untouched.
+function campaignSight(from,to){
+ npcStart.set(from.x,1.66,from.z);npcEnd.set(to.x,1.61,to.z);npcDir.subVectors(npcEnd,npcStart);const len=npcDir.length();
+ if(len<.05)return true;npcRay.set(npcStart,npcDir.multiplyScalar(1/len));npcRay.far=Math.max(0,len-.12);
+ return npcRay.intersectObjects(blockers,false).length===0;
+}
+function campaignCanStep(a,x,z){
+ if(!soldierCanStep(a,x,z))return false;
+ const p=a.mesh.position;return ![...enemies,...friends].some(b=>b!==a&&!b.dead&&entersSoldierSpace(p.x,p.z,x,z,b.mesh.position.x,b.mesh.position.z));
+}
+function moveCampaignActor(a,to,dt){
+ const p=a.mesh.position,dx=to.x-p.x,dz=to.z-p.z,d=Math.hypot(dx,dz);if(d<.06||a.speed<=0)return false;
+ const amount=Math.min(d,a.speed*dt),mx=dx/d*amount,mz=dz/d*amount;
+ for(const angle of [0,.55,-.55,1.1,-1.1,1.65,-1.65]){
+  const nx=p.x+mx*Math.cos(angle)-mz*Math.sin(angle),nz=p.z+mx*Math.sin(angle)+mz*Math.cos(angle);
+  if(campaignCanStep(a,nx,nz)){p.x=nx;p.z=nz;return true}
+ }
+ return false;
+}
+function updateCampaignSoldiers(dt){
+ const diff=DIFFICULTIES[campaign.difficulty];
+ for(const a of [...enemies,...friends]){
+  if(a.dead||!gameRunning)continue;
+  const p=a.mesh.position,ox=p.x,oz=p.z;a.attackCD-=dt;a.senseWait=(a.senseWait??0)-dt;
+  if(a.senseWait<=0){
+   // Sense at a limited interval; the firing event itself checks current line of sight.
+   a.senseWait=.22;
+   if(a.ally){
+    const sorted=enemies.filter(e=>!e.dead).sort((u,v)=>p.distanceToSquared(u.mesh.position)-p.distanceToSquared(v.mesh.position));
+    a.campaignTarget=sorted.find(e=>p.distanceTo(e.mesh.position)<58&&campaignSight(p,e.mesh.position))||null;
+   }else{
+    a.campaignTarget=null;
+    if(!campaignSight(p,player)){
+     a.campaignTarget=friends.find(f=>!f.dead&&p.distanceTo(f.mesh.position)<14&&campaignSight(p,f.mesh.position))||null;
+    }
+   }
+  }
+  const actor=a.campaignTarget&&!a.campaignTarget.dead?a.campaignTarget:null;
+  const to=actor?.mesh.position??player,dist=Math.hypot(to.x-p.x,to.z-p.z);
+  const hasTarget=!a.ally||!!actor;
+  a.visionWait=(a.visionWait??0)-dt;
+  if(a.visionWait<=0){a.visibleTarget=hasTarget&&dist<72&&campaignSight(p,to);a.visionWait=.24}
+  let moving=false;
+  // Guard AI stays in its assigned position. Enemies navigate around level geometry.
+  if(!a.campaignGuard&&!a.ally&&a.speed>0&&(!a.visibleTarget||dist>17)){
+   a.routeWait=(a.routeWait??0)-dt;
+   if(a.routeWait<=0||!a.waypoint||Math.hypot(a.waypoint.x-p.x,a.waypoint.z-p.z)<.6){
+    a.waypoint=campaignNav?.next(p,to)||null;a.routeWait=.48;
+   }
+   if(a.waypoint)moving=moveCampaignActor(a,a.waypoint,dt);
+   if(!moving)a.routeWait=0;
+  }
+  const heading=moving?Math.atan2(p.x-ox,p.z-oz):Math.atan2(to.x-p.x,to.z-p.z);
+  if(hasTarget||moving)a.mesh.rotation.y=turnToward(a.mesh.rotation.y,heading,dt*4);
+  const moved=Math.hypot(p.x-ox,p.z-oz);
+  if(a.periodRig){a.mesh.position.y=0;poseNormandyInfantry(a,dt,moved>.0001,moved/Math.max(dt,.001),hasTarget&&a.visibleTarget&&!moving)}
+  else{a.phase+=dt*8;for(let i=0;i<2;i++)a.legs[i].rotation.x=moving?Math.sin(a.phase+i*PI)*.42:0;a.mesh.updateMatrixWorld(true)}
+  if(!hasTarget||dist>58||a.attackCD>0||moving||!campaignSight(p,to))continue;
+  a.attackCD=(a.ally?rand(2.0,3.1):rand(1.65,2.75)*diff.tempo);
+  if(a.periodRig)a.periodRig.recoil=.9;
+  const start=new THREE.Vector3(p.x,1.65,p.z),end=new THREE.Vector3(to.x,1.55,to.z);
+  const chance=a.ally?.45:Math.min(.68,Math.max(.12,.62-dist*.006)*diff.pressure);
+  const hits=Math.random()<chance;
+  if(!hits)end.add(new THREE.Vector3(rand(-2,2),rand(-.65,.75),rand(-2,2)));
+  muzzle(start,end,a.ally?0xe9dd92:0xff8a58);
+  const dx=p.x-player.x,dz=p.z-player.z,d=Math.hypot(dx,dz);
+  fireSound(a.ally?'Rifle':'Bolt-action',{remote:true,distance:d,pan:(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw))/Math.max(1,d)});
+  if(hits){
+   if(a.ally&&actor)actorDamage(actor,rand(12,24),'ally');
+   else if(actor?.ally){actor.health-=randi(8,15);if(actor.health<=0)killActor(actor,'enemy');else if(actor.periodRig)actor.periodRig.hit=1;}
+   else if(!a.ally)shotAtPlayer(randi(4,9),a);
+  }
+ }
+ updateFallen(dt);
+}
+function updateSoldiers(delta){if(activeMode==='campaign'&&campaign){updateCampaignSoldiers(delta);return}for(let a of [...enemies,...friends]){if(a.dead)continue;let ap=a.mesh.position;const oldX=ap.x,oldZ=ap.z;let target=a.ally?nearestEnemy(ap.x,ap.z):nearestAlly(ap.x,ap.z);let tx=target?target.mesh.position.x:player.x,tz=target?target.mesh.position.z:player.z;const dx=tx-ap.x,dz=tz-ap.z,d=Math.hypot(dx,dz),toward=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,toward,delta*2.4);a.attackCD-=delta;if(a.coverCycle===undefined){a.coverCycle=rand(0,TAU);a.coverShift=rand(.7,2.1)}a.coverCycle+=delta*a.coverShift;
  let hasCover=obstacles.some(o=>o.hx!==undefined?Math.hypot(Math.max(0,Math.abs(o.x-ap.x)-o.hx),Math.max(0,Math.abs(o.z-ap.z)-o.hz))<3.3:Math.hypot(o.x-ap.x,o.z-ap.z)<o.r+3.3);
  let move=a.ally?d>20:(d>18&&!hasCover||d>36);if(!a.campaignGuard&&move&&d<180){let speed=delta*a.speed,mx=dx/Math.max(.01,d)*speed,mz=dz/Math.max(.01,d)*speed;
  if(!a.ally&&d<55){let weave=Math.sin(a.coverCycle)*.7;mx+=dz/Math.max(.01,d)*weave*speed;mz-=dx/Math.max(.01,d)*weave*speed;}if(soldierCanStep(a,ap.x+mx,ap.z+mz)){ap.x+=mx;ap.z+=mz}else if(soldierCanStep(a,ap.x-mz,ap.z+mx)){ap.x-=mz;ap.z+=mx}}else if(!a.campaignGuard&&d>.001&&d<28){let speed=delta*.7*a.strafe;if(soldierCanStep(a,ap.x+dz/d*speed,ap.z-dx/d*speed)){ap.x+=dz/d*speed;ap.z-=dx/d*speed}}const moved=Math.hypot(ap.x-oldX,ap.z-oldZ);if(a.periodRig){a.mesh.position.y=0;poseNormandyInfantry(a,delta,moved>.0001,moved/Math.max(delta,.001),d<69&&(!a.ally||!!target)&&(!move||a.attackCD<.75))}else{setSoldierAnimation(a,moved>.0001);a.phase+=delta*9;let bob=move?Math.sin(a.phase)*.11:.01;for(let i=0;i<2;i++)a.legs[i].rotation.x=move?Math.sin(a.phase+i*PI)*.42:0;a.mesh.position.y=bob*.4;}
@@ -383,19 +473,20 @@ function drawCampaignMarker(){
  const ring=new THREE.Mesh(new THREE.RingGeometry(radius-.20,radius,48),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.80,depthWrite:false}));ring.rotation.x=-Math.PI/2;root.add(ring);
  const diamond=new THREE.Mesh(new THREE.OctahedronGeometry(.34),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.88,depthWrite:false}));diamond.position.y=2.7;root.add(diamond);worldRoot.add(root);campaignMarker=root;
 }
-function beginCampaign(){campaign=createCampaign(difficulty);spawnCampaignAt(true,0);spawnCampaignAt(true,1);drawCampaignMarker();announce(MISSION.name,'FOLLOW THE GOLD OBJECTIVE MARKER',3.2);updateHud();updateVisualHud(0)}
+function beginCampaign(){campaign=createCampaign(difficulty);campaignNav=createNavigation((x,z)=>nearObstacle(x,z,.82));worldRoot.updateMatrixWorld(true);$('missionGuide').classList.remove('hidden');spawnCampaignAt(true,0);spawnCampaignAt(true,1);drawCampaignMarker();announce(MISSION.name,'FOLLOW THE GOLD OBJECTIVE MARKER',3.2);updateHud();updateVisualHud(0)}
 function updateCampaign(dt){
  if(!campaign||!gameRunning||paused)return;
  const before=campaign.pending,event=stepCampaign(campaign,dt,player,enemies.length,n=>spawnCampaignAt(false,n));
  if(campaign.pending!==before)updateHud();
- if(event==='contact'){announce('DEFEND THE CROSSROADS','ELIMINATE THE APPROACHING ENEMY FORCE',2.8);drawCampaignMarker();updateHud()}
+ if(event==='contact'){announce('DEFEND THE CROSSROADS','FIRST ENEMY GROUP · USE BUILDINGS AS COVER',2.8);drawCampaignMarker();updateHud()}
+ else if(event==='reinforcements'){const healed=Math.min(15,100-player.hp),restocked=Math.min(gun.mag*2,gun.stock-reserve);player.hp+=healed;reserve+=restocked;if(ammo===0&&reserve>0)autoReloadAt=gameTime+.15;announce('REINFORCEMENTS INCOMING',(healed>0?'+'+Math.round(healed)+' HEALTH · ':'')+(restocked>0?'+'+restocked+' RESERVE ROUNDS':'REGROUP AND RELOAD'),2.1);updateHud()}
  else if(event==='clear'){announce('CROSSROADS SECURED','MOVE TO THE GREEN EVACUATION MARKER',3);drawCampaignMarker();updateHud()}
  else if(event==='victory'){finishCampaign('victory');return}
  if(campaignMarker){campaignMarker.children[1].rotation.y=gameTime*.9;campaignMarker.children[1].position.y=2.7+Math.sin(gameTime*3)*.13}
 }
 function missionHudText(){
  if(!campaign)return '';
- if(campaign.stage===1)return campaign.pending>0?`DEFEND · ${enemies.length+campaign.pending} LEFT`:`DEFEND · ${enemies.length} LEFT`;
+ if(campaign.stage===1)return campaign.group===2&&campaign.spawned===campaign.groupLimit/2&&campaign.spawnWait>0&&enemies.length===0?'REINFORCEMENTS INCOMING':`DEFEND · GROUP ${campaign.group}/2`;
  const obj=missionObjective(campaign),dx=obj.point.x-player.x,dz=obj.point.z-player.z;
  const angle=Math.atan2(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw),-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw));
  const dir=Math.abs(angle)<.34?'↑':Math.abs(angle)>2.6?'↓':angle>0?'→':'←';
@@ -411,7 +502,7 @@ function showMissionResult(outcome){
 }
 function stopRun(){
  gameRunning=false;paused=false;clearInput();needsFrame=true;
- runSerial++;clearCampaignMarker();document.exitPointerLock?.();$('pausePanel').classList.add('hidden');$('armoury').classList.add('hidden');armFromGame=false;pausedBeforeArm=false;
+ runSerial++;clearCampaignMarker();clearFallen();campaignNav=null;document.exitPointerLock?.();$('pausePanel').classList.add('hidden');$('armoury').classList.add('hidden');armFromGame=false;pausedBeforeArm=false;
  $('touch').classList.add('hidden');$('hud').classList.add('hidden');$('announce').classList.remove('visible');
 }
 function finishCampaign(outcome){
@@ -435,7 +526,7 @@ function renderArmoury(){const node=$('weaponGrid');node.innerHTML='';const all=
 function unlockAllWeapons(){if(WEAPONS.every(w=>save.unlocked.includes(w.id)))return;save.unlocked=[...new Set([...save.unlocked,...WEAPONS.map(w=>w.id)])];persist();renderArmoury();refreshHome();updateHud();toast('ALL WEAPONS UNLOCKED')}
 function showArmoury(){armFromGame=gameRunning&&!isDead;pausedBeforeArm=paused;$('armoury').classList.remove('hidden');if(armFromGame){paused=true;clearInput();needsFrame=true;hideTouch();$('pausePanel').classList.add('hidden');document.exitPointerLock?.()}renderArmoury()}
 function closeArmoury(){$('armoury').classList.add('hidden');if(armFromGame&&gameRunning&&!isDead){paused=pausedBeforeArm;clearInput();lastFrame=performance.now();$('pauseBtn').textContent=paused?'▶':'Ⅱ';$('pausePanel').classList.toggle('hidden',!paused)}armFromGame=false;pausedBeforeArm=false;syncTouch();if(canPlay())pollGamepad(0);refreshHome()}
-function beginGame(){primeAudio();if(!renderer){toast('GAME ENGINE NOT READY');return}runSerial++;clearCampaignMarker();campaign=null;activeMode=selectedMode;if(activeMode==='campaign')theatre='normandy';$('resultPanel').classList.add('hidden');$('pausePanel').classList.add('hidden');$('armoury').classList.add('hidden');armFromGame=false;pausedBeforeArm=false;gameRunning=true;paused=false;isDead=false;round=0;killsThisRun=0;gameTime=0;rocketAt=0;nextWaveAt=0;pendingSpawns=0;spawnTimer=0;fireHeld=false;adsHeld=false;shotAt=0;reloadDone=0;grenadeCount=3;clearInput();resetResolution();lastFrame=performance.now();damageOpacity=flashOpacity=cameraShake=weaponKick=0;toastUntil=announUntil=0;cssToast.classList.remove('show');$('announce').classList.remove('visible');$('damage').style.opacity=$('flash').style.opacity=0;player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};camera.position.set(0,1.77,0);camera.rotation.set(0,0,0);makeWorld();runAmmo.clear();equipGun(gun,false);$('screen').classList.add('hidden');$('hud').classList.remove('hidden');syncTouch();$('pauseBtn').textContent='Ⅱ';$('killfeed').innerHTML='';$('reloadProgress').classList.add('hidden');if(activeMode==='campaign')beginCampaign();else startWave();pollGamepad(0);updateHud()}
+function beginGame(){primeAudio();if(!renderer){toast('GAME ENGINE NOT READY');return}runSerial++;clearCampaignMarker();campaign=null;activeMode=selectedMode;if(activeMode==='campaign')theatre='normandy';$('resultPanel').classList.add('hidden');$('pausePanel').classList.add('hidden');$('armoury').classList.add('hidden');armFromGame=false;pausedBeforeArm=false;gameRunning=true;paused=false;isDead=false;round=0;killsThisRun=0;gameTime=0;rocketAt=0;nextWaveAt=0;pendingSpawns=0;spawnTimer=0;fireHeld=false;adsHeld=false;shotAt=0;reloadDone=0;grenadeCount=3;clearInput();resetResolution();lastFrame=performance.now();damageOpacity=flashOpacity=cameraShake=weaponKick=0;damageBearing=null;damageBearingUntil=0;$('damageDirection').style.opacity='0';$('cross').classList.remove('hit','eliminated');$('hitlabel').classList.remove('visible');toastUntil=announUntil=0;cssToast.classList.remove('show');$('announce').classList.remove('visible');$('damage').style.opacity=$('flash').style.opacity=0;player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};camera.position.set(0,1.77,0);camera.rotation.set(0,0,0);makeWorld();runAmmo.clear();equipGun(gun,false);$('screen').classList.add('hidden');$('hud').classList.remove('hidden');syncTouch();$('pauseBtn').textContent='Ⅱ';$('killfeed').innerHTML='';$('reloadProgress').classList.add('hidden');if(activeMode==='campaign')beginCampaign();else startWave();pollGamepad(0);updateHud()}
 function endGame(){if(activeMode==='campaign'){finishCampaign('defeat');return}const serial=runSerial;isDead=true;gameRunning=false;paused=false;clearInput();hideTouch();needsFrame=true;document.exitPointerLock?.();if(round>save.best){save.best=round;persist()}setTimeout(()=>{if(gameRunning||serial!==runSerial)return;$('hud').classList.add('hidden');$('touch').classList.add('hidden');$('screen').classList.remove('hidden');$('deploy').textContent=`↻ REDEPLOY · WAVE ${round}`;refreshHome();toast(`FALLEN IN BATTLE · ${killsThisRun} KILLS`,4)},1600)}
 function hideTouch(){$('touch').classList.add('hidden')}
 function syncTouch(){$('touch').classList.toggle('hidden',!isTouch||!canPlay())}
@@ -516,7 +607,16 @@ function pollGamepad(delta){
  input.prevButtons=buttons;
 }
 function movePlayer(delta){let x=0,z=0;if(keys.has('KeyW')||keys.has('ArrowUp'))z-=1;if(keys.has('KeyS')||keys.has('ArrowDown'))z+=1;if(keys.has('KeyA')||keys.has('ArrowLeft'))x-=1;if(keys.has('KeyD')||keys.has('ArrowRight'))x+=1;x+=input.mx+input.lx;z+=input.my+input.ly;let mag=Math.hypot(x,z);if(mag>1){x/=mag;z/=mag}let sprint=(keys.has('ShiftLeft')||keys.has('ShiftRight')||input.sprint||input.gameSprint)&&!adsHeld;let speed=sprint?10:6.1;const dx=(Math.cos(player.yaw)*x+Math.sin(player.yaw)*z)*speed*delta,dz=(-Math.sin(player.yaw)*x+Math.cos(player.yaw)*z)*speed*delta;if(!playerStepBlocked(player.x+dx,player.z))player.x+=dx;if(!playerStepBlocked(player.x,player.z+dz))player.z+=dz;player.speed=mag;player.step+=delta*mag*(sprint?14:10);camera.position.set(player.x,1.77+Math.sin(player.step)*mag*.042,player.z);camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;camera.fov+=((adsHeld?51:77)-camera.fov)*Math.min(1,delta*10);camera.updateProjectionMatrix();weaponKick=Math.max(0,weaponKick-delta*.9);if(viewRig){poseRifleView(viewRig,delta,{ads:adsHeld,move:mag,phase:player.step,reload:reloadDone>0?clamp(1-(reloadDone-gameTime)/gun.reload,0,1):0,kick:weaponKick,aspect:camera.aspect,quality:graphicsMode})}else if(viewGun){const rifle=gun.id==='garand';viewGun.position.x+=( (rifle?(adsHeld?.01:.29):(adsHeld?.09:.41))-viewGun.position.x)*Math.min(1,delta*12);viewGun.position.y+=( (rifle?(adsHeld?-.14:-.28):(adsHeld?-.37:-.45))-viewGun.position.y)*Math.min(1,delta*12);viewGun.position.z+=( (rifle?-.76:(adsHeld?-.58:-.77))-viewGun.position.z)*Math.min(1,delta*12);viewGun.rotation.x=weaponKick+Math.sin(player.step)*mag*.015+(reloadDone>0?Math.sin(Math.max(0,Math.min(1,(reloadDone-gameTime)/Math.max(.1,gun.reload)))*PI)*.47:0)}}
-function updateVisualHud(delta){const progress=reloadDone>0?clamp(1-(reloadDone-gameTime)/gun.reload,0,1):0;const bar=$('reloadProgress');bar.classList.toggle('hidden',reloadDone<=0);bar.firstElementChild.style.width=(progress*100)+'%';damageOpacity=Math.max(0,damageOpacity-delta*.5);flashOpacity=Math.max(0,flashOpacity-delta*2.5);$('damage').style.opacity=damageOpacity;$('flash').style.opacity=flashOpacity;if(toastUntil&&gameTime>toastUntil)cssToast.classList.remove('show');if(gameTime>announUntil)$('announce').classList.remove('visible');$('statusHud').textContent=reloadDone>0?'RELOADING…':paused?'PAUSED':activeMode==='campaign'?missionHudText():nextWaveAt>0?'NEXT WAVE IN '+Math.max(0,Math.ceil(nextWaveAt-gameTime))+'s':round%3===0?'ARMOURED CONTACT':'SURVIVE THE ASSAULT';}
+function updateVisualHud(delta){
+ const guide=$('missionGuide'),indicator=$('damageDirection');
+ if(activeMode==='campaign'&&campaign){
+  guide.classList.remove('hidden');const guidance=campaign.stage===0?'MOVE TO THE GOLD MARKER':campaign.stage===1?(campaign.group===2&&enemies.length===0&&campaign.pending>0?'RELOAD · NEXT GROUP INCOMING':'ELIMINATE REMAINING OPPONENTS · USE COVER'):'FOLLOW THE GREEN MARKER TO EVACUATE';if(guide.textContent!==guidance)guide.textContent=guidance;
+  if(damageBearing&&gameTime<damageBearingUntil){
+   const dx=damageBearing.x-player.x,dz=damageBearing.z-player.z,angle=Math.atan2(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw),-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw));
+   indicator.style.transform=`translate(-50%,-50%) rotate(${angle}rad)`;indicator.style.opacity=String(Math.min(1,(damageBearingUntil-gameTime)*2.5));
+  }else indicator.style.opacity='0';
+ }else{guide.classList.add('hidden');indicator.style.opacity='0'}
+const progress=reloadDone>0?clamp(1-(reloadDone-gameTime)/gun.reload,0,1):0;const bar=$('reloadProgress');bar.classList.toggle('hidden',reloadDone<=0);bar.firstElementChild.style.width=(progress*100)+'%';damageOpacity=Math.max(0,damageOpacity-delta*.5);flashOpacity=Math.max(0,flashOpacity-delta*2.5);$('damage').style.opacity=damageOpacity;$('flash').style.opacity=flashOpacity;if(toastUntil&&gameTime>toastUntil)cssToast.classList.remove('show');if(gameTime>announUntil)$('announce').classList.remove('visible');$('statusHud').textContent=reloadDone>0?'RELOADING…':paused?'PAUSED':activeMode==='campaign'?missionHudText():nextWaveAt>0?'NEXT WAVE IN '+Math.max(0,Math.ceil(nextWaveAt-gameTime))+'s':round%3===0?'ARMOURED CONTACT':'SURVIVE THE ASSAULT';}
 function renderFrame(){renderer.info.reset();renderer.render(scene,camera);if(viewRig){viewCamera.fov=camera.fov;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;try{renderer.clearDepth();renderer.render(viewScene,viewCamera)}finally{renderer.autoClear=auto}}}
 function loop(now){
  const elapsed=now-lastFrame,delta=clamp(elapsed/1000||.016,0,.05);lastFrame=now;if(!renderer||document.hidden)return;
