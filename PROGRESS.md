@@ -2,43 +2,52 @@
 
 **Updated:** 1 January 2027
 
-**Current part:** Part 1 — Normandy complete
+**Current part:** Part 1 — Normandy complete (in development)
 
-**Current subtask:** 1A.1 — startup, path repair and baseline smoke test
+**Current subtask:** 1A.2 — survival loop and optional-model resilience
 
-**Status:** Tested checkpoint; Part 1A remains in progress. Part 1 is not released.
+**Status:** Part 1A automated baseline gate passed. Part 1 is not released; the next subtask is 1B.1.
 
 ## Checkpoint
-- Upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
-- Tested code commit: `a33346d0756d643d4ca1dd6dfc8b0cbe1862b5af` (this progress record is the subsequent documentation commit).
+- Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
+- Part 1A.1 tested code: `a33346d0756d643d4ca1dd6dfc8b0cbe1862b5af`; prior checkpoint head `f1f4d963ecf6983fb17d62073495e1d3faae7ff6`.
+- Part 1A.2 tested code commit: `20fa16c98675f909a4ceeca9c255bd48eec36c82` (this progress record is a subsequent documentation commit).
 - Development branch: `codex/part-1a-baseline`.
-- Remote baseline preserved at `backup/part-1a-255478cb`; local backup tag `backup-part1a-baseline-255478cb` points to the actual upstream baseline. Direct Git push requires authentication; the GitHub connector does not expose tag creation, so the remote backup is a branch rather than a tag.
-- Main / GitHub Pages remain unchanged; no deployment or merge was authorized.
+- Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
+- Main / production GitHub Pages remain unchanged.
 
-## Changed files
-- `index.html`: correct icon paths; disabled actions until game initialization; recoverable dynamic import with 20-second slow-load indicator and reload button.
-- `game.js`: render loop starts only after setup; initialization errors propagate; optional model initialization errors do not block gameplay.
-- `styles.css`: accessible retry button and disabled appearance.
-- `tests/startup.test.cjs`, `tests/browser-smoke.cjs`: regression tests.
-- `README.md`, `UPLOAD_INSTRUCTIONS.txt`, `CHANGELOG.md`, `ASSET_CREDITS.md`: root-path corrections, release notes and inherited asset credits.
+## Playable development preview
+- Private owner-only preview requested by the user: https://iron-front-development-preview.cloudypony131072.chatgpt.site
+- Site source commit: `aa4eb628f89b17e8a118def63a14408e009fbf14`; built from the five unchanged application files at the Part 1A.2 code checkpoint. Deployment returned succeeded.
+- Preview is a separate origin, so the old production site's browser-local progression does not transfer automatically. No production deployment or main merge. Preserve the same preview project for later accepted checkpoints.
 
-## Actual tests
-- Both supplied ZIPs were byte-identical; their reconstructed Git tree matched the upstream baseline tree.
-- Live Pages HTML, current root icon, pinned Three.js module and optional GLB URL responded HTTP 200; old icon URL returned 404. This is an availability check, not license or model animation verification.
-- `node --check game.js`, `node --check config.js`, `node --check tests/browser-smoke.cjs`: passed.
-- `node --experimental-vm-modules --test tests/startup.test.cjs`: 4/4 passed (paths/actions, success, failed import and retry, timeout and late recovery).
-- `git diff --check`: passed.
-- Actual Chromium 158 software-WebGL smoke test served under /Iron-Front/: passed twice. Tested blocked engine import, retry, real Three.js imports, icon, all five theatre buttons, seeded stored credits, deliberately blocked model and procedural fallback, armoury (15 weapons), Normandy deploy, wave 1 and pause/resume. No uncaught page errors. Three.js files were fetched by curl from the pinned CDN and fulfilled to the browser because the sandbox network differs from user-device network.
-- No change to save key `iron-front-v06-progress`, save schema, controls, level geometry or weapon progression. The original browser/system install failed; the actual browser test ran using a temporary Chromium package, not an added game dependency.
+## Part 1A.1 summary
+- Corrected root icon paths, guarded deployment controls until engine startup, added recovery/retry screen, delayed render-loop startup until setup, kept optional model non-fatal; created startup/browser smoke tests.
+- Both original ZIPs matched upstream tree. Root icon HTTP 200; old icon HTTP 404. Existing module and optional model URLs answered HTTP 200.
+- Original tests: four startup logic checks and Chromium browser recovery, armoury, five theatre buttons, storage, fallback, deploy and pause/resume passed.
+
+## Part 1A.2 — changes
+- `game.js`: count live opponents after spawning, eliminating premature cleared-wave rewards when the last opponent spawns. Clear old projectile meshes, per-run input and HUD state on redeploy. Remove defeated soldier animation mixers and release temporary materials; legacy hitboxes remain raycastable but do not write color/depth. Validate loaded/clone geometry, preserve procedural fallback on model errors, settle on fallback after 10 seconds and ignore a late model response.
+- `tests/survival-smoke.cjs`: repeatable actual Chromium/Three.js browser regression. Test-only local server appends fixture controls for deterministic positions, fixed-time game loop, damage and projectile references; no test controls are present in production game.js. Mocked gamepad is not physical hardware.
+- `README.md`, `CHANGELOG.md`, `ASSET_CREDITS.md`: updated test instructions, notes and provenance. No new third-party assets, mission, map, save schema or theatre changes.
+
+## Actual tests for 1A.2
+- Before the wave repair: deterministic browser test reproduced incorrect wave clearance while an enemy was alive. Movement, aim, pause, fire/hit detection and reload passed before the regression failed.
+- After the repair: `CHROMIUM_EXECUTABLE=/tmp/chromium IRON_FRONT_FETCH_CDN_WITH_CURL=1 node tests/survival-smoke.cjs` passed twice with actual Chromium 158 and pinned Three.js (software WebGL; real initial rendering with accelerated fixed-timestep simulation between checks). Tests covered Normandy wave-one deployment, keyboard movement, simulated standard gamepad aiming/firing, pause/resume, real raycast hits on existing spawned soldiers, magazine/reserve reload, all six opponents, no early reward, saved kills/credits, wave-two start, controlled damage and defeat, redeployment with fresh health/ammunition/grenades, detached old projectile and retained progress after page reload.
+- Same regression used the actual inherited GLB fetched from the configured URL. It parsed, populated imported soldiers, advanced animation mixers and retained hitboxes; killed soldier mixer was removed. Valid-but-empty glTF falls back; intentionally blocked model and stalled model fall back. Late response after ten-second timeout did not replace deployed fallback soldiers. This is technical verification, not independent licensing or historical verification.
+- `node --experimental-vm-modules --test tests/startup.test.cjs`: 4/4 passed.
+- Original Chromium `tests/browser-smoke.cjs`: passed (blocked required engine, retry, icon, menu, armoury, progress, fallback and deploy/pause). No uncaught page errors in either browser suite.
+- `node --check game.js`, `node --check config.js`, `node --check tests/browser-smoke.cjs`, `node --check tests/survival-smoke.cjs`, `git diff --check`: passed.
+- Browser intercepted CDN requests and fulfilled pinned content fetched with curl due to sandbox network behavior. The real user environment must verify direct network loading.
 
 ## Remaining / blockers
-- Full survival cycle (movement, aim/fire, ammunition, reload, cleared wave, defeat and redeploy) not yet tested.
-- Optional soldier asset success/animation, timeout and invalid-model behavior not yet verified. Existing modern rig is not a WWII model; validate license lineage before release.
-- Physical iPhone Safari and Xbox controller, installation icon, performance, network recovery, background/resume and save retention across deployment remain unverified.
-- No campaign mission or graphics upgrade has been started. Other theatres unchanged.
+- No physical iPhone Safari or Xbox controller test, actual user playthrough, sustained 30 FPS measurement, install/home-screen icon or resume/background test yet. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
+- Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
+- The inherited GLB depicts a modern soldier, not a WWII uniform. Independently verify license lineage before release/replacement.
+- Campaign mission and Normandy graphics/environment have not started. Other theatres remain unchanged.
 
 ## Next exact action
-Resume Part 1A.2 on this development branch: add a repeatable browser regression test for the existing survival loop (movement, firing, reloading, clear wave, defeat/redeploy and retained saves); test optional model success and stalled/failed downloads, applying only narrow baseline fixes when a test exposes a blocker. Record real results and commit the smallest passing increment. Do not start Part 1B until the baseline gate is satisfied.
+Start **Part 1B.1 — coherent Normandy village layout and collision** from this tested branch. Identify a small original map plan (roads, village core, hedgerows, rubble and spawn locations), implement only Normandy environment/layout changes, ensure spawn/collision safety and keep survival regression passing. Do not start Part 1B.2 or 1C until a tested checkpoint is recorded. Keep actual device checks for the Part 1D/1E acceptance gate.
 
 ## Rollback
-The original live main was left unchanged. If abandoning this development checkpoint, use the remote backup branch or baseline commit above; no reset of main is necessary. When a release is eventually approved, record deployment commit and rollback steps.
+Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1A.2 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
