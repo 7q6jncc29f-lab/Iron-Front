@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.4 — Normandy campaign enemy infantry graphics (tested and deployed)
+**Current subtask:** 1D.5 — Optional landscape/fullscreen display (tested and deployed)
 
-**Status:** Campaign enemy infantry graphic pass completed; private preview updated, physical iPhone acceptance still pending.
+**Status:** Fullscreen landscape display completed; private preview updated, physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -119,6 +119,12 @@
 - 11 unit tests passed; focused Chromium actual game portrait front, side and back captures, material/geometry and animated grounding, unchanged allies, Performance budget, no shader or page errors. Subsequent combat gate passed actual cover/pathing, directional hit feedback and fall disposal. Existing Survival infantry regression passed original three-group rig, height/grounding, body/head proxies, clearance, defeat disposal, injected model failure fallback and performance budgets. Browser startup/recovery and saved progression smoke passed. Final face is still stylized; physical iPhone FPS and playtest not verified.
 - Code checkpoint 18f8481a46d176c6a1f2aed2d3c74c3fed51cbb9; rollback branch backup/pre-1d4-5efdc16 preserves 1D.3 (5efdc16240ef6935801912151d4de42976a372ce). Private Site source 4f4048db6894afa78859751c427094cfaa86e6b4, version appgprj_6b37898b04c881919e05fc2a1e9c1554~appgver_be967f8ad8e08191b2376820e81cb703, deployment appgdep_6b37e1d39c7c8191a49a2cdde1fd1185 succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. Application files and assets matched code checkout. Owner-only preview origin and existing saves retained; production main untouched.
 
+## Part 1D.5 — Optional landscape/fullscreen
+- User explicitly requested full-screen landscape, an exception to the enemy-graphics-only scope. Full-screen / landscape controls from menu, HUD and pause, native Fullscreen API where supported, optional mobile orientation lock with safe fallback. Safari manual rotate and Add to Home Screen / Open as Web App instructions when unsupported; no false fullscreen claim. Portrait retained. Existing display shell only, no changes to content, weapons, enemy rigs, AI, mission rules, or save format.
+- Landscape touch and HUD layout safe-area offsets, separate camera aspect and canvas resizing, no stale portrait inline dimensions, dynamic viewport CSS, scrollable pause panel. Enter/exit, rotate and resize clear held input; no run reload or ammunition reset. A first screenshot exposed retained portrait canvas width and overlapping FIRE/ADS grid, both corrected and re-tested.
+- All 11 unit tests passed. Focused actual Chromium test passed native document fullscreen entry/exit, simulated unsupported iPhone-like fallback, manual 390×844 to 844×390 rotation and back, canvas CSS and framebuffer dimensions/aspect, visible non-overlapping controls and hit targets, pause/resume, unchanged ammo and saves. Final wide rendering screenshot inspected. Actual touch/control regression and browser startup/recovery/legacy smoke passed. No physical iPhone test; browser orientation lock and installed web app behavior depend on platform and browser. Safari vs installed app storage may differ.
+- Code checkpoint 33d5665038dfdeacd7e2ac6bf1e6ab294d482f76; rollback branch backup/pre-1d5-2fddcd8. Private Site source 2a30982c05b11bf87d4189982a6613781612a0e5, version appgprj_6b37898b04c881919e05fc2a1e9c1554~appgver_c2d01ad55a6c8191b51f2a8802b66b32, deployment appgdep_6b37e3f1128c81919995c02c182eabad succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. Application files and assets verified against checkout. Same preview origin and existing saves retained; production main untouched.
+
 ## Remaining / blockers
 - The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
@@ -129,4 +135,4 @@
 Continue ONLY Normandy Campaign enemy soldiers per latest user direction: prioritize more human proportions, facial anatomy and surface detail, fabric/material realism, varied period uniform silhouettes, equipment and natural movement. Freeze weapons, allies, audio, environment and campaign features until explicitly requested. Use the tested Normandy systems as the later campaign template. Do not introduce content or new features for the other theatres until the user explicitly changes scope. The first campaign mission is playable; real-device training/playtest remains incomplete. The user has requested continuation without repeatedly asking them to say Go; keep discrete tested rollback checkpoints and do not merge main without authorization. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
 
 ## Rollback
-This checkpoint did not modify production main. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1D.4 Normandy campaign enemy infantry code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+This checkpoint did not modify production main. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1D.5 fullscreen landscape code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
