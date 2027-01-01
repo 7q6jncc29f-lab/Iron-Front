@@ -9,3 +9,17 @@ No new third-party assets were added in Part 1A.1 or 1A.2. The following are inh
 | Procedural buildings, textures, weapons, soldier fallback, audio and icon | Existing Iron Front repository | Inherited project assets; no external asset added in this checkpoint |
 
 The optional model was fetched, parsed and animated in the Part 1A.2 Chromium regression; its source/redistribution license was not independently verified. It is not required for deployment. No new copyrighted game assets, models or paid resources are included.
+
+## Part 1B.1 — Normandy material maps
+
+The following CC0 material textures were obtained from [Poly Haven](https://polyhaven.com); their downloaded 1k maps were checked against the source MD5 hashes and converted to WebP for this project. See [Poly Haven's CC0 license](https://polyhaven.com/license).
+
+| Local maps in assets/normandy | Source |
+|---|---|
+| stone-albedo.webp, stone-normal.webp | https://polyhaven.com/a/stone_wall |
+| roof-albedo.webp, roof-normal.webp | https://polyhaven.com/a/roof_slates_03 |
+| cobbles-albedo.webp, cobbles-normal.webp | https://polyhaven.com/a/cobblestone_floor_13 |
+| plaster-albedo.webp | https://polyhaven.com/a/plastered_wall |
+| grass-albedo.webp | https://polyhaven.com/a/leafy_grass |
+
+Village geometry, building details, original procedural sky, hedgerows, and the stylized first-person starter-rifle mesh/wood texture were authored for this project. No copied game geometry is used.

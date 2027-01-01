@@ -56,8 +56,16 @@ window.testGame={
   closeDistance:()=>Math.hypot(player.x-friends[0].mesh.position.x,player.z-friends[0].mesh.position.z),
   damagePlayer:n=>shotAtPlayer(n,'regression fixture'),
   rememberProjectile:()=>{previousProjectile=shots[0]?.mesh;},
+  inspectVillage(){
+    scene.updateMatrixWorld(true);const textures=new Map();worldRoot.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const t of [m?.map,m?.normalMap])if(t?.name?.startsWith('normandy:'))textures.set(t.name,!!t.image?.width)}});
+    const safe=[];for(let i=0;i<64;i++){const p=findNormandySpawn(obstacles,[],player.x,player.z,8,60,.92);safe.push(!!p&&!nearObstacle(p.x,p.z,.92))}
+    const ray=new THREE.Raycaster(new THREE.Vector3(0,1.7,-7),new THREE.Vector3(1,0,0));const wall=ray.intersectObjects(blockers,false)[0];
+    return {layout:worldRoot.userData.layout,textures:[...textures],safe:safe.every(Boolean),spawnClear:!nearObstacle(0,0,.65),roadClear:!nearObstacle(0,-27,.65),buildingSolid:nearObstacle(10.2,-7,.65),wallHit:!!wall&&wall.distance<15,actorSpawnsClear:[...friends,...enemies].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.75)),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,shadows:renderer.shadowMap.enabled};
+  },
+  view(x,z,yaw,pitch=0){player.x=x;player.z=z;player.yaw=yaw;player.pitch=pitch;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera)},
+  selectQuality(mode){graphicsMode=mode;updateQuality();realRender(scene,camera)},
 };`;
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp'};
 const server=http.createServer((req,res)=>{
   const p=new URL(req.url,'http://localhost').pathname;
   const name=p===prefix?'index.html':p.slice(prefix.length), file=path.resolve(root,name);
@@ -67,18 +75,18 @@ const server=http.createServer((req,res)=>{
   fs.createReadStream(file).pipe(res);
 });
 function body(u){if(!cache.has(u))cache.set(u,execFileSync('curl',['-fsSL','--max-time','30',u],{maxBuffer:15*1024*1024}));return cache.get(u);}
-async function newGame(browser,url,modelMode){
-  const page=await browser.newPage({viewport:{width:900,height:600}}),errors=[];
+async function newGame(browser,url,modelMode,options={}){
+  const page=await browser.newPage({viewport:options.viewport||{width:900,height:600},...(options.mobile?{isMobile:true,hasTouch:true}: {})}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>{
+  await page.addInitScript(quality=>{
     const pad={connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
     Object.defineProperty(navigator,'getGamepads',{value:()=>[pad],configurable:true});
     window.setPad=(axes,pressed=[])=>{pad.axes=axes;pad.buttons=pad.buttons.map((_,i)=>({pressed:pressed.includes(i),value:pressed.includes(i)?1:0}));};
-    localStorage.setItem('iron-front-quality','performance');
+    localStorage.setItem('iron-front-quality',quality||'performance');
     if(!localStorage.getItem('iron-front-v06-progress'))localStorage.setItem('iron-front-v06-progress',JSON.stringify({credits:123,kills:9,best:0,unlocked:['garand'],selected:'garand'}));
     // Deterministic random stream; ordinary game logic still runs.
     let seed=71035;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  });
+  },options.quality||'performance');
   await page.route(`${cdn}**`,route=>process.env.IRON_FRONT_FETCH_CDN_WITH_CURL==='1'?route.fulfill({status:200,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:body(route.request().url())}):route.continue());
   let stalled;
   await page.route(modelURL,async route=>{
@@ -138,4 +146,10 @@ async function models(browser,url){
   g=await newGame(browser,url,'invalid');try{await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: structurally valid but empty glTF falls back');}finally{await g.page.close();}
   g=await newGame(browser,url,'stalled');try{await g.page.locator('#deploy').click();assert.equal((await snap(g.page)).gameRunning,true);await g.page.waitForFunction(()=>document.getElementById('modelStatus').textContent.includes('FALLBACK ACTIVE'),undefined,{timeout:18000});await g.releaseStalled();await g.page.waitForTimeout(1200);assert.match((await snap(g.page)).model,/FALLBACK ACTIVE/);assert.equal((await snap(g.page)).imported,0);assert.deepEqual(g.errors,[]);console.log('PASS: stalled optional model times out, late response does not interrupt deployment');}finally{await g.page.close();}
 }
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(!process.env.IRON_FRONT_MODEL_ONLY)await survival(browser,url);await models(browser,url);}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+async function visuals(browser,url){const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});const consoleErrors=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/.test(m.text().toLowerCase()))consoleErrors.push(m.text())});try{
+  await page.locator('#deploy').click();await page.waitForFunction(()=>{const v=testGame.inspectVillage();return v.textures.length===8&&v.textures.every(t=>t[1])},undefined,{timeout:30000});await page.evaluate(()=>testGame.view(0,0,0,0));let v=await page.evaluate(()=>testGame.inspectVillage());
+  assert.ok(v.layout.buildings>=12&&v.layout.hedgerowInstances>100&&v.layout.colliders>20,JSON.stringify(v.layout));assert.ok(v.spawnClear&&v.roadClear&&v.buildingSolid&&v.wallHit&&v.safe&&v.actorSpawnsClear,JSON.stringify(v));assert.ok(v.shadows);console.log('PASS: Normandy layout, all 8 textures, open road, solid buildings, blocker raycasts, 64 safe spawns',JSON.stringify(v));
+  if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
+  await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
+}finally{await page.close();}}
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else{if(!process.env.IRON_FRONT_MODEL_ONLY)await survival(browser,url);await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

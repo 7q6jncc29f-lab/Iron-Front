@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027-01-01 — Part 1B.1 Normandy visual checkpoint
+- Replaced randomly scattered Normandy buildings with an authored village crossroads, 14 buildings including a church and a ruin, detailed pitched roofs, doors/windows, shutters, stone walls, hedgerows, grass, sandbags and crates.
+- Added eight local CC0 photo-material texture maps, atmospheric sky, distant hills and optional static shadows.
+- Use safe obstacle-aware actor spawns and solid building/collider checks without changing the original survival reward, weapon or storage mechanics.
+- Improved the default first-person rifle appearance with a rounded original mesh and wood grain; all other weapons and the modern soldier are placeholders.
+- Added a real browser visual/layout regression and screenshot option. Other theatre maps remain unchanged.
+
 ## 2027-01-01 — Part 1A.3 mobile screenshot correction
 - Fixed oversized/floating imported soldiers: calibrated actual animated skinned geometry instead of cached static bounds; use an independent fitting group and conservative standing-cycle height.
 - Select exact standing idle/walk animations rather than the first crouched-walk clip, and transition according to actual movement.
