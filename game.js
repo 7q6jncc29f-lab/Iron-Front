@@ -221,7 +221,7 @@ function configureTheatreLighting(){
   const resolution=graphicsMode==='quality'?2048:1024,shadow=sun.shadow;if(shadow.mapSize.x!==resolution){shadow.map?.dispose();shadow.map=null;shadow.mapSize.set(resolution,resolution)}
   Object.assign(shadow.camera,{left:-51,right:51,top:51,bottom:-51,near:.5,far:170});shadow.camera.updateProjectionMatrix();shadow.normalBias=.045;shadow.bias=-.00025;shadow.autoUpdate=false;shadow.needsUpdate=true;
 }
-function setupRenderer(){renderer=new THREE.WebGLRenderer({antialias:!isTouch,alpha:false,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.23;renderer.shadowMap.enabled=false;$('game').appendChild(renderer.domElement);scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(77,innerWidth/innerHeight,.07,360);camera.rotation.order='YXZ';scene.add(camera);hemi=new THREE.HemisphereLight(0xcbd7de,0x65634b,2.05);scene.add(hemi);sun=new THREE.DirectionalLight(0xffe0ae,2.3);sun.position.set(-50,110,-28);scene.add(sun);scene.add(sun.target);worldRoot=group(scene);viewScene=new THREE.Scene();viewCamera=new THREE.PerspectiveCamera(77,innerWidth/innerHeight,.04,6);viewScene.add(new THREE.HemisphereLight(0xd4dbd8,0x665747,2.35));const viewKey=new THREE.DirectionalLight(0xffe6bc,2.1);viewKey.position.set(-2,4,1);viewScene.add(viewKey);const viewRim=new THREE.DirectionalLight(0xc4d9ed,.65);viewRim.position.set(2,1,-4);viewScene.add(viewRim);renderer.info.autoReset=false;resetResolution();addEventListener('resize',()=>{clearInput();resetResolution()});window.visualViewport?.addEventListener('resize',()=>{clearInput();resetResolution()})}
+function setupRenderer(){renderer=new THREE.WebGLRenderer({antialias:!isTouch,alpha:false,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.23;renderer.shadowMap.enabled=false;$('game').appendChild(renderer.domElement);scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(77,innerWidth/innerHeight,.07,360);camera.rotation.order='YXZ';scene.add(camera);hemi=new THREE.HemisphereLight(0xcbd7de,0x65634b,2.05);scene.add(hemi);sun=new THREE.DirectionalLight(0xffe0ae,2.3);sun.position.set(-50,110,-28);scene.add(sun);scene.add(sun.target);worldRoot=group(scene);viewScene=new THREE.Scene();viewCamera=new THREE.PerspectiveCamera(77,innerWidth/innerHeight,.04,6);viewScene.add(new THREE.HemisphereLight(0xd4dbd8,0x665747,2.35));const viewKey=new THREE.DirectionalLight(0xffe6bc,2.1);viewKey.position.set(-2,4,1);viewScene.add(viewKey);const viewRim=new THREE.DirectionalLight(0xc4d9ed,.65);viewRim.position.set(2,1,-4);viewScene.add(viewRim);renderer.info.autoReset=false;resetResolution();addEventListener('resize',()=>{clearInput();resetResolution()});window.visualViewport?.addEventListener('resize',()=>{clearInput();resetResolution()})}
 function groundPlane(theme){const geo=new THREE.PlaneGeometry(420,420,80,80);geo.rotateX(-PI/2);const pos=geo.attributes.position;for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);let d=Math.sqrt(x*x+z*z);pos.setY(i,d<20?-.012:Math.sin(x*.11)*Math.cos(z*.075)*.33+Math.sin(x*.24+z*.09)*.13)}geo.computeVertexNormals();textureGround=makeTerrainTexture(theme);const m=new THREE.MeshStandardMaterial({map:textureGround,roughness:1});ground=new THREE.Mesh(geo,m);worldRoot.add(ground);worldMeshes.push(ground)}
 function makeCrater(x,z,size,theme){const g=group(worldRoot,x,.02,z);let m=new THREE.Mesh(new THREE.TorusGeometry(size,.19,5,15),material(theme.dirt));m.rotation.x=PI/2;g.add(m);let inner=new THREE.Mesh(new THREE.CircleGeometry(size-.06,14),material(0x39372f));inner.rotation.x=-PI/2;inner.position.y=-.012;g.add(inner);return g}
 function makeTree(x,z,theme,style='oak'){const g=group(worldRoot,x,0,z),s=rand(.78,1.38);g.scale.setScalar(s);const trunk=box(g,.33,3.4,.34,0,1.7,0,0x514537);if(style==='pine'){for(let i=0;i<3;i++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.65-i*.25,3.2,7),material(theme.foliage));cone.position.y=3.1+i*.92;g.add(cone)}}else if(style==='palm'){trunk.rotation.z=.18;const tip=group(g,.5,3.8,0);for(let i=0;i<7;i++){let leaf=box(tip,.65,.09,3,0,-.19,1.25,theme.foliage,0,TAU*i/7,-.18);leaf.position.x=Math.sin(TAU*i/7)*1.35;leaf.position.z=Math.cos(TAU*i/7)*1.35;leaf.rotation.y=TAU*i/7;leaf.rotation.x=.25}}else{for(let i=0;i<5;i++){orb(g,rand(1.05,1.7),rand(-.8,.8),rand(3.3,4.7),rand(-.7,.7),i%2?theme.foliage:0x4e6242)}}return g}
@@ -528,6 +528,57 @@ function showArmoury(){armFromGame=gameRunning&&!isDead;pausedBeforeArm=paused;$
 function closeArmoury(){$('armoury').classList.add('hidden');if(armFromGame&&gameRunning&&!isDead){paused=pausedBeforeArm;clearInput();lastFrame=performance.now();$('pauseBtn').textContent=paused?'▶':'Ⅱ';$('pausePanel').classList.toggle('hidden',!paused)}armFromGame=false;pausedBeforeArm=false;syncTouch();if(canPlay())pollGamepad(0);refreshHome()}
 function beginGame(){primeAudio();if(!renderer){toast('GAME ENGINE NOT READY');return}runSerial++;clearCampaignMarker();campaign=null;activeMode=selectedMode;if(activeMode==='campaign')theatre='normandy';$('resultPanel').classList.add('hidden');$('pausePanel').classList.add('hidden');$('armoury').classList.add('hidden');armFromGame=false;pausedBeforeArm=false;gameRunning=true;paused=false;isDead=false;round=0;killsThisRun=0;gameTime=0;rocketAt=0;nextWaveAt=0;pendingSpawns=0;spawnTimer=0;fireHeld=false;adsHeld=false;shotAt=0;reloadDone=0;grenadeCount=3;clearInput();resetResolution();lastFrame=performance.now();damageOpacity=flashOpacity=cameraShake=weaponKick=0;damageBearing=null;damageBearingUntil=0;$('damageDirection').style.opacity='0';$('cross').classList.remove('hit','eliminated');$('hitlabel').classList.remove('visible');toastUntil=announUntil=0;cssToast.classList.remove('show');$('announce').classList.remove('visible');$('damage').style.opacity=$('flash').style.opacity=0;player={x:0,z:0,yaw:0,pitch:0,hp:100,speed:0,step:0,invuln:0};camera.position.set(0,1.77,0);camera.rotation.set(0,0,0);makeWorld();runAmmo.clear();equipGun(gun,false);$('screen').classList.add('hidden');$('hud').classList.remove('hidden');syncTouch();$('pauseBtn').textContent='Ⅱ';$('killfeed').innerHTML='';$('reloadProgress').classList.add('hidden');if(activeMode==='campaign')beginCampaign();else startWave();pollGamepad(0);updateHud()}
 function endGame(){if(activeMode==='campaign'){finishCampaign('defeat');return}const serial=runSerial;isDead=true;gameRunning=false;paused=false;clearInput();hideTouch();needsFrame=true;document.exitPointerLock?.();if(round>save.best){save.best=round;persist()}setTimeout(()=>{if(gameRunning||serial!==runSerial)return;$('hud').classList.add('hidden');$('touch').classList.add('hidden');$('screen').classList.remove('hidden');$('deploy').textContent=`↻ REDEPLOY · WAVE ${round}`;refreshHome();toast(`FALLEN IN BATTLE · ${killsThisRun} KILLS`,4)},1600)}
+// Native fullscreen where available; Safari/installed web apps keep a true
+// responsive layout when the device is rotated. Never fake a fullscreen success.
+let landscapeRequested=false,orientationLocked=false,displayBusy=false,wasNativeFullscreen=false;
+const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const standaloneDisplay=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches;
+function refreshDisplayMode(){
+  const full=!!fullscreenElement(),wide=innerWidth>innerHeight,standalone=standaloneDisplay();
+  const label=full?'EXIT FULL SCREEN':landscapeRequested?'USE AUTO ORIENTATION':'LANDSCAPE / FULL SCREEN';
+  for(const id of ['displayBtn','displayPauseBtn','displayHudBtn']){
+    const b=$(id);if(id!=='displayHudBtn')b.textContent=label;else{b.title=label;b.setAttribute('aria-label',label);}
+    b.setAttribute('aria-pressed',String(full||landscapeRequested));
+  }
+  let message='';
+  if(landscapeRequested&&!wide)message='Rotate your phone sideways. Turn off Portrait Orientation Lock if needed.';
+  else if(landscapeRequested&&wide)message='Landscape ready.';
+  if(landscapeRequested&&!full&&!standalone)message+=(message?' ':'')+(isTouch?'For a screen without Safari bars on iPhone, open this site in Safari → Share → Add to Home Screen → Open as Web App.':'This browser did not allow native full screen.');
+  if(full&&wide)message='Full screen active. Exit full screen to return.';
+  for(const id of ['displayHomeStatus','displayPauseStatus']){const t=$(id);t.textContent=message;t.classList.toggle('hidden',!message);}
+}
+function unlockDisplayOrientation(){if(orientationLocked){try{screen.orientation?.unlock?.()}catch{}orientationLocked=false;}}
+async function toggleDisplayMode(){
+  if(displayBusy)return;displayBusy=true;clearInput();
+  try{
+    if(fullscreenElement()){
+      unlockDisplayOrientation();landscapeRequested=false;
+      const exit=document.exitFullscreen||document.webkitExitFullscreen;
+      if(exit){try{await exit.call(document);}catch{/* Native browser exit may be denied; reflect actual state. */}}
+    }else if(landscapeRequested){
+      unlockDisplayOrientation();landscapeRequested=false;
+    }else{
+      landscapeRequested=true;
+      const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
+      if(request&&!standaloneDisplay()){
+        try{await request.call(root,{navigationUI:'hide'});}catch{/* Safari or embedding can deny fullscreen. Keep rotation guidance. */}
+      }
+      if(fullscreenElement()&&isTouch&&screen.orientation?.lock){
+        try{await screen.orientation.lock('landscape');orientationLocked=true;}catch{/* orientation lock is not universally supported */}
+      }
+      if(!fullscreenElement()&&!standaloneDisplay()&&canPlay())pauseGame();
+      else if(isTouch&&innerWidth<=innerHeight&&canPlay())pauseGame();
+    }
+  }finally{displayBusy=false;refreshDisplayMode();resetResolution();}
+}
+function setupDisplayMode(){
+  for(const id of ['displayBtn','displayPauseBtn','displayHudBtn'])$(id).addEventListener('click',toggleDisplayMode);
+  const changed=()=>{const full=!!fullscreenElement();if(!full&&wasNativeFullscreen){unlockDisplayOrientation();landscapeRequested=false;}wasNativeFullscreen=full;clearInput();refreshDisplayMode();resetResolution();};
+  for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,changed);
+  window.addEventListener('resize',refreshDisplayMode);
+  screen.orientation?.addEventListener?.('change',refreshDisplayMode);
+  refreshDisplayMode();
+}
 function hideTouch(){$('touch').classList.add('hidden')}
 function syncTouch(){$('touch').classList.toggle('hidden',!isTouch||!canPlay())}
 function pauseGame(){if(!gameRunning||isDead||armFromGame)return;paused=!paused;clearInput();syncTouch();needsFrame=true;fpsCount=fpsElapsed=0;
@@ -656,7 +707,7 @@ $('sfxVolume').addEventListener('input',e=>{setVolume(Number(e.target.value)/100
 $('unlockAllBtn').addEventListener('click',unlockAllWeapons);
 for(const event of ['pointerdown','pointerup','keydown','click'])window.addEventListener(event,()=>primeAudio(),{capture:true,passive:true});
 $('qualityBtn').addEventListener('click',chooseQuality);updateQuality();$('deploy').addEventListener('click',beginGame);$('openArm').addEventListener('click',showArmoury);$('closeArm').addEventListener('click',closeArmoury);$('pauseBtn').addEventListener('click',pauseGame);$('armBtn').addEventListener('click',showArmoury);
-try{setupRenderer();renderTheatres();setupInputs();makeWorld();buildGun();camera.position.set(0,1.77,0);refreshHome();renderer.setAnimationLoop(loop)}catch(err){
+try{setupRenderer();renderTheatres();setupInputs();setupDisplayMode();makeWorld();buildGun();camera.position.set(0,1.77,0);refreshHome();renderer.setAnimationLoop(loop)}catch(err){
   // Propagate initialization errors to the page bootstrap rather than leaving a half-ready menu.
   if(renderer){renderer.setAnimationLoop(null);renderer.dispose()}
   throw err;

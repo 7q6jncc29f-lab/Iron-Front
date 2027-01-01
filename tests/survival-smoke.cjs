@@ -120,6 +120,7 @@ window.testGame={
   killFixture(){actorDamage(enemies[0],999,'player',true);return this.combatInspect()},
   damageFromEnemy(){shotAtPlayer(8,enemies[0]);updateVisualHud(0);},
   missionPosition(x,z){player.x=x;player.z=z;player.yaw=0;player.pitch=0;movePlayer(0);scene.updateMatrixWorld(true)},
+  display:()=>({full:!!fullscreenElement(),requested:landscapeRequested,aspect:camera.aspect,canvas:[renderer.domElement.width,renderer.domElement.height],game:[document.getElementById('game').clientWidth,document.getElementById('game').clientHeight],cssCanvas:[renderer.domElement.getBoundingClientRect().width,renderer.domElement.getBoundingClientRect().height]}),
   controls:()=>({ads:adsHeld,mx:input.mx,my:input.my,lx:input.lx,ly:input.ly,queued:input.fireQueued,settings:{...controlSettings},ratio:renderer.getPixelRatio(),resolution:{...resolutionState},canvas:[renderer.domElement.width,renderer.domElement.height],gameFire:input.gameFire,sprint:input.sprint}),
   simulateSlowFrames(){for(let i=0;i<100;i++)measureFrame(50);return this.controls()},
   audio:()=>inspectAudio(),
@@ -340,6 +341,53 @@ async function audioUnlock(browser,url){
   await g.page.evaluate(()=>testGame.arrange());await pressTrigger(g.page);const a=await g.page.evaluate(()=>testGame.audio());assert.equal(a.fallback,1);assert.equal((await snap(g.page)).ammo,7);assert.deepEqual(g.errors,[]);console.log('PASS: blocked audio samples retain playable firing with cached fallback sound');
  }finally{await g.page.close()}
 }
+async function landscapeDisplay(browser,url){
+  // Real native fullscreen enter/exit on a supported browser.
+  const desktop=await newGame(browser,url,'blocked',{campaign:true,quality:'performance'});
+  try{
+    const p=desktop.page;
+    await p.locator('#displayBtn').click();
+    await p.waitForFunction(()=>testGame.display().full);
+    assert.equal(await p.locator('#displayBtn').textContent(),'EXIT FULL SCREEN');
+    await p.locator('#displayBtn').click();
+    await p.waitForFunction(()=>!testGame.display().full&&!testGame.display().requested);
+    assert.deepEqual(desktop.errors,[]);
+    console.log('PASS: real document fullscreen enter/exit on Chromium');
+  }finally{await desktop.page.close()}
+  // Emulate iPhone Safari's unsupported/denied fullscreen, then rotate manually.
+  const mobile=await newGame(browser,url,'blocked',{campaign:true,mobile:true,quality:'balanced',viewport:{width:390,height:844}});
+  try{
+    const p=mobile.page;
+    await p.evaluate(()=>{Object.defineProperty(document.documentElement,'requestFullscreen',{value:undefined,configurable:true});Object.defineProperty(document.documentElement,'webkitRequestFullscreen',{value:undefined,configurable:true});});
+    const before=await snap(p);
+    await p.locator('#displayBtn').click();
+    assert.match(await p.locator('#displayHomeStatus').textContent(),/Rotate your phone sideways/);
+    assert.match(await p.locator('#displayHomeStatus').textContent(),/Add to Home Screen/);
+    await p.locator('#deploy').click();
+    await p.evaluate(()=>testGame.arrange());await step(p,.10);
+    const playBefore=await snap(p);
+    await p.setViewportSize({width:844,height:390});await p.waitForFunction(()=>testGame.display().aspect>2);
+    const d=await p.evaluate(()=>testGame.display());
+    assert.deepEqual(d.game,[844,390]);assert.deepEqual(d.cssCanvas,[844,390]);assert.ok(Math.abs(d.canvas[0]/d.canvas[1]-844/390)<.02);
+    const bounds=await p.evaluate(()=>Object.fromEntries(['pauseBtn','armBtn','displayHudBtn','stick','sprintBtn','fireBtn','adsBtn','reloadBtn','swapBtn','grenadeBtn','bottomHud'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [id,{x:r.x,y:r.y,w:r.width,h:r.height}]})));
+    const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+    for(const [id,b] of Object.entries(bounds)){assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=844.1&&b.y+b.h<=390.1,id+JSON.stringify(b));}
+    for(const [id,b] of Object.entries(bounds))if(id!=='bottomHud')assert.ok(!overlap(b,bounds.bottomHud),'HUD overlap '+id);
+    assert.ok(!overlap(bounds.stick,bounds.sprintBtn));
+    assert.ok(!overlap(bounds.fireBtn,bounds.adsBtn));
+    const hit=await p.evaluate(()=>['fireBtn','adsBtn','reloadBtn','swapBtn','grenadeBtn','sprintBtn','pauseBtn','armBtn','displayHudBtn'].every(id=>{const b=document.getElementById(id),r=b.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b}));
+    assert.ok(hit,'all landscape actions must receive touch/click');
+    assert.equal((await snap(p)).ammo,playBefore.ammo);assert.deepEqual((await snap(p)).save,before.save);
+    if(process.env.IRON_FRONT_SCREENSHOT_DIR){await p.evaluate(()=>testGame.render());await p.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'landscape-game.png')});}
+    await p.locator('#pauseBtn').click();assert.match(await p.locator('#displayPauseStatus').textContent(),/Landscape ready/);
+    await p.locator('#displayPauseBtn').click();assert.equal((await p.evaluate(()=>testGame.display())).requested,false);
+    await p.locator('#resumeBtn').click();await p.setViewportSize({width:390,height:844});
+    await p.waitForFunction(()=>testGame.display().aspect<1);assert.deepEqual((await p.evaluate(()=>testGame.display())).cssCanvas,[390,844]);
+    assert.equal((await snap(p)).ammo,playBefore.ammo);assert.deepEqual((await snap(p)).save,before.save);
+    assert.deepEqual(mobile.errors,[]);
+    console.log('PASS: unsupported fullscreen guidance, portrait↔landscape full viewport, safe non-overlapping touch controls, pause/resume, ammo and saves');
+  }finally{await mobile.page.close()}
+}
 async function gameplayControls(browser,url){
  const {page,errors}=await newGame(browser,url,'blocked',{mobile:true,quality:'balanced',viewport:{width:390,height:844}});
  const input=()=>page.evaluate(()=>testGame.controls());
@@ -442,4 +490,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_DISPLAY_ONLY)await landscapeDisplay(browser,url);else if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.5 optional landscape / full screen
+- Fullscreen controls in menu, HUD and pause; native request/exit and supported orientation lock with honest manual-rotation and standalone-app fallback.
+- Responsive landscape controls, safe-area HUD, dynamic viewport, input cancellation and camera resize. No new gameplay or saved data schema changes.
+
 ## 2027-01-01 — Part 1D.4 Normandy enemy infantry
 - Campaign enemy only: original spring-pattern camouflage smock and cloth-covered steel helmet inspired by Waffen-SS M42 uniform, laced opening, leather ammunition pouches, subdued face features and boot folds.
 - Shared four-group skin geometry with a lower-detail Performance version. Original skeleton, hit proxies, AI, health, save format and legacy/friendly appearance unchanged.

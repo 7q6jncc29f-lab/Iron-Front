@@ -111,3 +111,34 @@ html,body{touch-action:manipulation}
 #cross.hit.eliminated:before,#cross.hit.eliminated:after{background:#f5d38d!important;box-shadow:0 0 8px #f5d38d!important}
 #cross.eliminated~.hitlabel{color:#ffdc9d;font-size:13px}
 @media(max-height:520px){#missionGuide{top:calc(env(safe-area-inset-top) + 49px);max-width:52%;font-size:9px}#damageDirection{width:94px;height:94px}}
+
+/* 1D.5 full screen / landscape. Safe-area-aware controls, no fake rotation. */
+#game,#hud,#touch{height:100dvh;width:100dvw}
+.displayModeBtn{border:1px solid #82795e;background:#1b2423;color:#f6ddad;border-radius:2px;padding:10px 12px;font-weight:800;letter-spacing:.045em;font-size:11px;min-height:44px}
+.displayStatus{font-size:12px;line-height:1.4;color:#e8dab8;margin:2px 0;max-width:100%;flex-basis:100%}
+#displayHudBtn{position:absolute;top:calc(env(safe-area-inset-top) + 96px);left:calc(env(safe-area-inset-left) + 113px);height:44px;width:44px;background:#07110bbf;border:1px solid #9da99b;color:white;pointer-events:auto;z-index:20;font-size:22px;padding:0}
+#displayHudBtn[aria-pressed=true],.displayModeBtn[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+:fullscreen{background:#0a1417}
+@media(orientation:landscape) and (max-height:600px){
+  .topbar{top:calc(env(safe-area-inset-top) + 6px);left:calc(env(safe-area-inset-left) + 10px);right:calc(env(safe-area-inset-right) + 10px)}
+  .hudcard{padding:6px 9px}.hudbig{font-size:16px} .hudsub{font-size:10px}
+  #pauseBtn,#armBtn,#displayHudBtn{top:calc(env(safe-area-inset-top) + 64px);height:44px}
+  #pauseBtn{left:calc(env(safe-area-inset-left) + 10px)}#armBtn{left:calc(env(safe-area-inset-left) + 60px)}#displayHudBtn{left:calc(env(safe-area-inset-left) + 110px)}
+  #missionGuide{top:calc(env(safe-area-inset-top) + 8px);max-width:36%;font-size:10px}
+  #announce{top:27%;font-size:clamp(24px,4.2vw,37px);max-width:52%}
+  #moveZone{left:env(safe-area-inset-left);width:38%;height:55%;bottom:env(safe-area-inset-bottom)}
+  #stick{left:12px;bottom:11px;width:100px;height:100px}#nub{width:43px;height:43px}
+  .actionBtn.sprint{left:calc(env(safe-area-inset-left) + 123px);bottom:calc(env(safe-area-inset-bottom) + 29px);width:48px;height:48px}
+  .touchButtons{right:calc(env(safe-area-inset-right) + 12px);bottom:calc(env(safe-area-inset-bottom) + 12px);transform:none;grid-template-columns:54px 54px 74px;grid-template-rows:repeat(2,54px);gap:8px}
+  .actionBtn.fire{width:72px;height:72px}
+  #bottomHud{left:50%;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%);min-width:142px;padding:5px 9px}
+  .gunname{font-size:11px}.gunmeta{font-size:9px}.ammo{font-size:23px}#creditsHud{font-size:9px}
+  #screen,#armoury{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+  #pausePanel,#resultPanel{padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left))}
+  .runCard{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);overflow-y:auto;overscroll-behavior:contain}
+}
+@media(orientation:landscape) and (max-height:360px){
+  #missionGuide{max-width:31%;font-size:9px}
+  #stick{width:88px;height:88px}.actionBtn.sprint{left:calc(env(safe-area-inset-left) + 108px)}
+  .touchButtons{grid-template-columns:46px 46px 66px;grid-template-rows:repeat(2,46px);gap:7px}.actionBtn.fire{width:64px;height:64px}
+}

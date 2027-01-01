@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const boot = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-const actions = ['deploy', 'openArm', 'qualityBtn'];
+const actions = ['deploy', 'openArm', 'qualityBtn', 'displayBtn'];
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function harness() {
@@ -26,7 +26,7 @@ function harness() {
   const importPromise = new Promise((resolve, reject) => { resolveImport = resolve; rejectImport = reject; });
   new vm.Script(boot, {
     importModuleDynamically(specifier) {
-      assert.equal(specifier, './game.js?v=1d4');
+      assert.equal(specifier, './game.js?v=1d5');
       return importPromise;
     }
   }).runInContext(context);
