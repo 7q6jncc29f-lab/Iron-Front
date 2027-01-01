@@ -9,13 +9,13 @@
 <meta name="apple-mobile-web-app-title" content="IRON FRONT">
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="icon" href="./icon.png">
-<title>IRON FRONT — Normandy · 1D.2 gameplay preview</title>
-<link rel="stylesheet" href="./styles.css?v=1d2">
+<title>IRON FRONT — Normandy · 1D.3 gameplay preview</title>
+<link rel="stylesheet" href="./styles.css?v=1d3">
 </head>
 <body>
 <div id="game"></div>
 <div id="screen"><div class="container">
-  <div class="brandrow"><span class="badge-ww2">WWII · CAMPAIGN &amp; SURVIVAL</span><span class="micro">OPERATION // IRON FRONT · 1D.2</span></div>
+  <div class="brandrow"><span class="badge-ww2">WWII · CAMPAIGN &amp; SURVIVAL</span><span class="micro">OPERATION // IRON FRONT · 1D.3</span></div>
   <h1>IRON<span>FRONT</span></h1><p class="tagline">NORMANDY 1944</p>
   <p id="modelStatus" role="status" aria-live="polite" style="color:#d8bc80;font-size:11px;letter-spacing:.12em">STARTING 3D ENGINE…</p><section class="panel">
     <div class="modeTabs" role="group" aria-label="Game mode"><button id="modeCampaign" type="button" aria-pressed="true" class="active"><b>CAMPAIGN</b><small>Normandy mission</small></button><button id="modeSurvival" type="button" aria-pressed="false"><b>SURVIVAL</b><small>Legacy modes</small></button></div>
@@ -29,7 +29,7 @@
     <div class="starter"><div><strong>Deployment loadout</strong><small id="starterGun">M1 Garand · US · Rifle</small></div><span class="micro" id="startCredits">0 POINTS</span></div></section>
   <div id="qualityRow"><button id="qualityBtn" type="button" disabled>GRAPHICS: BALANCED</button><span>Mobile resolution adapts during play</span></div><div class="actions"><button class="primary" id="deploy" disabled>▶ START MISSION</button><button class="secondary" id="openArm" disabled>⚒ ARMOURY</button></div>
   <div class="stats"><div class="stat"><b id="bestWave">0</b><small>Best wave</small></div><div class="stat"><b id="totalKills">0</b><small>Lifetime kills</small></div><div class="stat"><b id="totalCredits">0</b><small>Unlock points</small></div></div>
-  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, tap ADS to aim, drag FIRE to aim while shooting, R to reload, SWAP to change weapon, RUN to sprint. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, left-stick press sprint, Menu pause. Desktop: WASD, mouse, click / Space fire, right mouse aim, Shift sprint, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy development preview 1D.2 · Campaign is the active development focus. Legacy modes are retained. Internet required for 3D engine.</p>
+  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, tap ADS to aim, drag FIRE to aim while shooting, R to reload, SWAP to change weapon, RUN to sprint. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, left-stick press sprint, Menu pause. Desktop: WASD, mouse, click / Space fire, right mouse aim, Shift sprint, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy development preview 1D.3 · Campaign is the active development focus. Legacy modes are retained. Internet required for 3D engine.</p>
 </div></div>
 <div id="hud" class="hidden">
  <div class="topbar"><div class="hudcard"><div class="hudlabel" id="theatreHud">NORMANDY · 1944</div><div class="hudbig"><span id="waveHud">WAVE 1</span> <span style="color:#dbb77e" id="enemiesHud">/ 0 LEFT</span></div><div class="hudsub" id="statusHud">SURVIVE THE ASSAULT</div></div><div class="hudcard rightHud"><div class="hudlabel">HEALTH · <span id="healthText">100</span>%</div><div id="healthTrack"><div id="healthBar" style="width:100%"></div></div><div class="hudsub" id="killsHud">0 KILLS</div></div></div>
@@ -58,7 +58,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1d2').then(() => {
+  import('./game.js?v=1d3').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });

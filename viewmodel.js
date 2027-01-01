@@ -127,3 +127,91 @@ export function flashRifleView(r,quality){
  if(quality!=='performance'){const s=r.smoke.find(s=>s.ttl<=0)||r.smoke[0];s.ttl=.34;s.mesh.position.copy(r.muzzle.position).add(V(0,.02,-.04));s.mesh.scale.setScalar(.09);s.mesh.material.opacity=.22;s.mesh.visible=true;}
 }
 export function disposeRifleView(r){r.root.removeFromParent();r.root.traverse(o=>{o.geometry?.dispose();if(o.isSprite)o.material.dispose()})}
+
+// Original display-only campaign silhouettes; dimensionless camera-space art,
+// not firearm specifications. Profiles share materials and rounded geometry.
+const looks={
+ garand:{kind:'rifle',stock:'wood',load:'internal',length:1},
+ kar98:{kind:'rifle',stock:'wood',load:'internal',length:1.08},mosin:{kind:'rifle',stock:'wood',load:'internal',length:1.18},
+ arisaka:{kind:'rifle',stock:'wood',load:'internal',length:1.04},carcano:{kind:'rifle',stock:'wood',load:'internal',length:.90},
+ thompson:{kind:'compact',stock:'wood',load:'bottom',length:.79},sten:{kind:'tube',stock:'wire',load:'side',length:.74},
+ mp40:{kind:'tube',stock:'wire',load:'bottom',length:.72},ppsh:{kind:'compact',stock:'wood',load:'drum',length:.82},
+ beretta:{kind:'compact',stock:'wood',load:'bottom',length:.94},type100:{kind:'compact',stock:'wood',load:'side',length:.84},
+ bren:{kind:'heavy',stock:'wood',load:'top',length:1.12},bar:{kind:'heavy',stock:'wood',load:'bottom',length:1.05},
+ stg44:{kind:'heavy',stock:'wood',load:'curved',length:.88},mg42:{kind:'heavy',stock:'wood',load:'drum',length:1.24}
+};
+const ease=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)};
+function campaignProfile(id){return looks[id]||looks.garand}
+export function createCampaignWeaponView(id,quality='balanced'){
+ const p=campaignProfile(id),m=materials(),n=quality==='performance'?10:18;
+ let r;
+ if(id==='garand'){
+  r=createRifleView(quality);
+ }else{
+  const root=new THREE.Group(),rifle=new THREE.Group();root.add(rifle);
+  const compact=p.kind==='compact'||p.kind==='tube',heavy=p.kind==='heavy',tubeBody=p.kind==='tube',length=p.length;
+  const tip=-.93*length,fore=-.49*length,receiver=heavy?.072:.052;
+  const steel=[],wood=[],edges=[],dark=[];
+  if(p.stock==='wood'){
+   wood.push(loft([[.72,-.18,.004,.004],[.64,-.17,.055,.074],[.42,-.145,.053,.07],[.23,-.083,.049,.052],[.04,-.035,.045,.04],[-.15,-.035,.045,.04],[fore,-.030,compact?.034:.048,.031],[fore-.06,-.026,.005,.005]],n));
+  }else{
+   steel.push(tube([V(-.043,-.03,.12),V(-.047,-.08,.48),V(-.026,-.11,.63)],[.010,.010,.010],n,5),tube([V(.043,-.03,.12),V(.047,-.08,.48),V(.026,-.11,.63)],[.010,.010,.010],n,5),rounded(0,-.11,.65,.065,.14,.025,.007));
+  }
+  if(tubeBody)steel.push(cylinder(0,.035,-.155,.041,.043,.48,n));
+  else steel.push(rounded(0,.03,-.065,receiver*1.55,heavy?.106:.073,compact?.39:.31,.012));
+  steel.push(cylinder(0,.044,(tip+fore)/2,.013,.017,Math.abs(tip-fore),n),cylinder(0,.044,tip+.025,.022,.023,.052,n));
+  if(heavy||tubeBody)steel.push(cylinder(0,.044,fore-.035,heavy?.037:.031,heavy?.038:.032,Math.max(.18,Math.abs(fore)*.55),n));
+  if(heavy)for(let j=0;j<4;j++)edges.push(rounded(0,.082,fore+j*.068,.059,.013,.038,.003));
+  if(compact&&!tubeBody)wood.push(rounded(0,-.048,fore+.07,.084,.067,.24,.011));
+  steel.push(rounded(0,-.065,.083,.031,.056,.102,.009),rounded(0,.076,.078,.071,.024,.048,.004),rounded(0,.069,tip+.11,.055,.045,.052,.006));
+  dark.push(rounded(0,.104,tip+.11,.009,.019,.019,.002),rounded(0,.089,.085,.036,.010,.022,.002),cylinder(0,.044,tip-.003,.012,.012,.003,n));
+  edges.push(rounded(.04,.041,-.05,.012,.018,.125,.003),rounded(-.04,.025,-.11,.008,.012,.10,.002));
+  if(heavy)edges.push(rounded(-.061,-.025,fore+.055,.023,.05,.10,.006));
+  batch(rifle,wood,m.wood);batch(rifle,steel,m.steel);batch(rifle,dark,m.dark);batch(rifle,edges,m.edge);
+  const left=hand(root,true,n,m),right=hand(root,false,n,m),leftSleeve=sleeve(root,n,m),rightSleeve=sleeve(root,n,m);
+  const muzzle=new THREE.Object3D();muzzle.position.set(0,.044,tip-.012);rifle.add(muzzle);
+  const flash=new THREE.Sprite(new THREE.SpriteMaterial({map:m.flash,color:0xffebbc,transparent:true,opacity:1,depthWrite:false,depthTest:false,blending:THREE.AdditiveBlending,toneMapped:false}));flash.visible=false;flash.scale.set(.40,.40,1);muzzle.add(flash);flash.renderOrder=5;
+  const smoke=Array.from({length:2},()=>{const mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:m.smoke,color:0xb5b5a6,depthWrite:false,transparent:true,opacity:0}));mesh.visible=false;root.add(mesh);return {mesh,ttl:0}});
+  r={root,rifle,left,right,leftSleeve,rightSleeve,muzzle,flash,smoke,flashTTL:0,adsBlend:0,reloadPose:0,age:0,quality};
+ }
+ // Visible feeding prop for reload animation, wholly cosmetic.
+ const feed=new THREE.Group();r.rifle.add(feed);
+ const isInternal=p.load==='internal',socket=p.load==='top'?V(0,.14,-.13):p.load==='side'?V(-.12,.015,-.10):V(0,-.13,-.14);
+ if(isInternal)socket.set(0,.115,-.035);
+ if(p.load==='drum')batch(feed,[cylinder(0,-.01,0,.09,.09,.055,n)],m.steel);
+ else if(p.load==='curved')batch(feed,[tube([V(0,0,0),V(0,-.085,.01),V(0,-.17,.055)],[.032,.034,.033],n,7)],m.steel);
+ else batch(feed,[rounded(0,0,0,isInternal?.044:.056,isInternal?.049:.17,.063,.006)],isInternal?m.edge:m.steel);
+ if(p.load==='top')feed.rotation.z=Math.PI;
+ if(p.load==='side')feed.rotation.z=-Math.PI/2;
+ const feedRot=feed.rotation.clone();
+ // Independent small flash halo and animated receiver highlight.
+ const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:m.flash,color:0xffbc68,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));halo.scale.set(.23,.23,1);halo.visible=false;r.muzzle.add(halo);
+ Object.assign(r,{campaign:true,weaponId:id,profile:p,feed,socket,feedRot,halo,runBlend:0,cycle:0,feedTravel:0,gripZ:-.29*p.length});
+ poseCampaignWeaponView(r,0,{ads:false,move:0,phase:0,reload:0,kick:0,aspect:1.5,quality,sprint:false});return r;
+}
+export function poseCampaignWeaponView(r,dt,state){
+ poseRifleView(r,dt,state);
+ const {sprint,move,phase,reload,quality}=state;
+ const t=clamp(reload,0,1),active=t>0,ads=r.adsBlend;
+ const damp=dt===0?1:1-Math.exp(-dt*12);
+ r.runBlend=lerp(r.runBlend,sprint&&move>.08&&!active?1:0,damp);
+ const run=r.runBlend,lower=active?ease(0,.20,t)*(1-ease(.76,1,t)):0;
+ r.root.position.x+=run*.055+Math.sin(phase*.5)*move*.009*(1-ads);
+ r.root.position.y-=run*.095+lower*.025;r.root.rotation.x+=run*.18;r.root.rotation.y+=run*.20;r.root.rotation.z-=run*.22;
+ const release=ease(.12,.37,t)*(1-ease(.58,.82,t)),travel=active?release:0;
+ const exit=r.profile.load==='top'?V(.015,.18,.04):r.profile.load==='side'?V(-.16,-.04,.06):r.profile.load==='internal'?V(-.075,.16,.12):V(-.045,-.18,.09);
+ r.feedTravel=travel;r.feed.position.copy(r.socket).addScaledVector(exit,travel);
+ r.feed.rotation.copy(r.feedRot);r.feed.rotation.x+=travel*.22;
+ r.feed.visible=r.profile.load!=='internal'||active&&t>.20&&t<.77;
+ const reach=active?ease(.05,.27,t)*(1-ease(.78,.98,t)):0;
+ const grip=V(-.014,-.055,r.gripZ),target=r.feed.position.clone().add(V(-.033,-.034,.025));
+ r.left.position.copy(grip).lerp(target,reach);r.left.rotation.set(-.08+reach*.62,-reach*.62,.1-reach*.24);
+ pointSleeve(r.leftSleeve,r.left.position.clone().add(V(-.023,-.020,.026)),V(-.25,-.32,.17));
+ r.cycle=Math.max(0,r.cycle-dt*7);
+ r.halo.visible=r.flash.visible&&quality!=='performance';r.halo.material.opacity=r.halo.visible?.42*clamp(r.flashTTL/.065,0,1):0;
+}
+export function flashCampaignWeaponView(r,quality){
+ flashRifleView(r,quality);r.cycle=1;
+ r.flash.scale.setScalar(r.profile.kind==='heavy'?.44:r.profile.kind==='tube'?.28:.36);
+ r.halo.visible=quality!=='performance';r.halo.material.opacity=.42;
+}

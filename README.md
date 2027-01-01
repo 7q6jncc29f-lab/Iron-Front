@@ -1,4 +1,4 @@
-IRON FRONT — NORMANDY (Part 1D.2 Normandy campaign combat preview)
+IRON FRONT — NORMANDY (Part 1D.3 Normandy campaign weapon preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
@@ -8,6 +8,7 @@ UPLOAD TO GITHUB
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- Normandy campaign weapon pass: distinct original first-person visual profiles for all 15 unlockable weapons, staged cosmetic reload motions, sprint poses and shot-family visual effects with a lighter Performance setting. Prior legacy-mode viewmodels remain unchanged.
 - Normandy campaign combat pass: shared obstacle-aware navigation, static cover blocks NPC shots, guards and player receive appropriate NPC damage, two paced encounter groups and intermediate resupply, difficulty-based enemy firing pace, hit/defeat animation and directional damage feedback. No changes to other theatre content.
 - Normandy Campaign is now the default and sole active development target. Existing Survival and other theatres are retained as legacy features for later reuse; this branch is the campaign template.
 - New touch movement, tap or hold ADS, fire-drag look, sprint, configurable sensitivity, input cancellation, controller dead zones, and adaptive mobile resolution. Per-run ammo retained when switching guns; automatic reload and delayed wave effects follow game time.
@@ -15,7 +16,7 @@ WHAT IS INCLUDED
 - Working existing survival mechanics (weapons, waves, shooting, enemies, tanks, touch/gamepad input).
 - Original, locally generated Normandy infantry with shared weighted skeleton, period-inspired uniforms and helmet silhouettes, articulated walking, aiming and head/body hitboxes. Other theatres retain the optional imported legacy rig.
 - Original authored Normandy village with 14 buildings, textured stone/plaster/slate/cobblestone/grass, hedgerows, cloud sky, static shadows and safe actor spawning.
-- Original starter-rifle first-person rig with textured wood/metal/cloth, curled hands, dedicated overlay, animated aiming, recoil and reload gesture, local flash and capped smoke. Other weapons retain their previous placeholder visuals.
+- Original starter-rifle first-person rig with textured wood/metal/cloth, curled hands, dedicated overlay, animated aiming, recoil and reload gesture, local flash and capped smoke. Normandy Campaign now has original visual variants for every weapon; legacy modes retain their prior visuals.
 - Free permanent Unlock All Weapons control in the armoury, with points/loadout preserved; saved sound-effects volume.
 - Six original local one-shot sound effects in assets/audio; rifle, SMG and heavy families, two variations each, quieter positional NPC firing and output compression.
 - Game modules, stylesheet and image icon in the repository root.
@@ -24,7 +25,7 @@ WHAT IS INCLUDED
 IMPORTANT LIMITATIONS
 - Normandy infantry is an original, stylized period-inspired character, not a photorealistic or historically verified museum replica. The other four theatres retain the inherited MODERN military character as a technical placeholder.
 - Three.js loads from jsDelivr; selecting another theatre may also download the optional legacy model. The Normandy character uses no external model requests. This build is not offline capable.
-- This is not AAA quality and this checkpoint is not yet physically device-tested. The starter rifle is an improved stylized visual mesh, not a verified historical model; other weapons and non-Normandy soldiers remain placeholders.
+- This is not AAA quality and this checkpoint is not yet physically device-tested. The campaign weapons are stylized period-inspired silhouettes, not verified historical replicas; legacy non-Normandy soldiers and weapon placeholders remain.
 - Actual iPhone visual comparison and frame rate still require device testing.
 
 SOLDIER ASSET CREDIT
@@ -47,5 +48,6 @@ DEVELOPMENT CHECKS
 - Campaign logic: `node --test tests/campaign.test.cjs`. Actual browser mission regression: `IRON_FRONT_CAMPAIGN_ONLY=1 node tests/survival-smoke.cjs` (fixture-assisted shooting and route traversal, victory/defeat/restart, progression, survival and persistence). Difficulty adjusts enemy count; interactive training and device playtesting remain outstanding.
 - Navigation unit tests: `node --test tests/navigation.test.cjs`. Actual browser campaign combat regression: `IRON_FRONT_COMBAT_ONLY=1 node tests/survival-smoke.cjs` (wall obstruction, actual pathing, hit/fall animation/disposal and damage-direction UI).
 - Controls unit tests: `node --test tests/controls.test.cjs`; real browser gameplay input test: `IRON_FRONT_CONTROLS_ONLY=1 node tests/survival-smoke.cjs` (emulated multi-touch, gamepad simulation, pause, reload, settings, resolution, landscape).
+- Campaign weapon regression: `IRON_FRONT_WEAPON_ONLY=1 node tests/survival-smoke.cjs` (all 15 rigs, six loading layouts, ADS, flash, staged reload, sprint, Performance). Combined Normandy regression: `IRON_FRONT_NORMANDY_GATE=1 node tests/survival-smoke.cjs`.
 - Physical iPhone and Xbox controller testing is still required; these tests are not equivalent to user playtesting.
 - See PROGRESS.md for the exact tested checkpoint, outstanding manual checks and next action.

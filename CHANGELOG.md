@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — Part 1D.3 Normandy campaign weapon graphics
+- Original campaign-only first-person weapon variants for all 15 armoury entries, distinct silhouettes, six cosmetic loading layouts and staged support-hand movement.
+- Sprint posture, muzzle-flash variation, capped shot smoke and campaign-only impact smoke; lower geometry/effects in Performance mode.
+- Prior legacy-mode weapon presentation, weapon stats, ammunition rules and save schema retained.
+
 ## 2027-01-01 — Part 1D.2 Normandy combat and pacing
 - Campaign-only NPC routing around static level obstacles via a shared grid distance field, actor separation and height-aware obstacle raycasts before fire. Enemies cannot damage the player through buildings; guard damage is applied separately.
 - Two groups per defense, brief regroup and resupply, difficulty affects group size and NPC firing tempo/pressure. Campaign HUD shows group and contextual objective guidance.

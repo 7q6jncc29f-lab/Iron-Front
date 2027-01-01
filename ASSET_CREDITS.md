@@ -49,3 +49,6 @@ Original fictional mission and procedural objective ring/marker authored for thi
 
 ## Part 1D.2 — campaign combat
 Original procedural NPC navigation, hit/fall poses and HUD feedback; no new third-party assets or sounds.
+
+## Part 1D.3 campaign weapon models
+Original procedural geometry and animation built in viewmodel.js, using the existing authored material palette and textures. Period-inspired visual variants (not verified historical replicas); no imported gun meshes or new third-party assets.
