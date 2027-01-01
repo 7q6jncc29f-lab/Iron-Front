@@ -15,14 +15,14 @@ const cache = new Map();
 const fixture = `
 // Appended exclusively by the test HTTP server.
 renderer.setAnimationLoop(null);
-renderer.render(scene,camera);
-const realRender=renderer.render.bind(renderer);
+renderFrame();
+const realRender=renderFrame;
 let previousProjectile=null,previousMixer=null,previousPeriod=null;
 window.testGame={
   snapshot:()=>({round,pendingSpawns,alive:enemies.length,gameRunning,paused,ammo,reserve,reloadDone,grenadeCount,gameTime,nextWaveAt,player:{...player},save:JSON.parse(JSON.stringify(save)),killsThisRun,model:theatre==='normandy'?normandyModelState:soldierModelState,period:[...friends,...enemies].filter(a=>a.periodRig).length,imported:friends.filter(a=>a.importedBody).length+enemies.filter(a=>a.importedBody).length,mixers:mixers.size,hiddenWriteDisabled:[...friends,...enemies].filter(a=>a.importedBody).every(a=>a.hiddenMaterials?.length&&a.hiddenMaterials.every(h=>!h.material.colorWrite&&!h.material.depthWrite)),mixerTimes:[...mixers].map(m=>m.time),shots:shots.length,oldProjectileAttached:!!previousProjectile?.parent}),
   advance(seconds){ // Real game loop, fixed timestep; software-GPU drawing skipped during fast-forward.
-    renderer.render=()=>scene.updateMatrixWorld(true);
-    try{for(let t=0;t<seconds-1e-8;){const step=Math.min(.04,seconds-t);loop(lastFrame+step*1000);t+=step;}}finally{renderer.render=realRender;}
+    renderFrame=()=>{scene.updateMatrixWorld(true);viewScene.updateMatrixWorld(true);};
+    try{for(let t=0;t<seconds-1e-8;){const step=Math.min(.04,seconds-t);loop(lastFrame+step*1000);t+=step;}}finally{renderFrame=realRender;}
   },
   render:()=>realRender(scene,camera),
   arrange(){ // Move existing actors to a controlled, obstruction-free test position.
@@ -97,6 +97,8 @@ window.testGame={
     return {layout:worldRoot.userData.layout,textures:[...textures],safe:safe.every(Boolean),spawnClear:!nearObstacle(0,0,.65),roadClear:!nearObstacle(0,-27,.65),buildingSolid:nearObstacle(10.2,-7,.65),wallHit:!!wall&&wall.distance<15,actorSpawnsClear:[...friends,...enemies].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.75)),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,shadows:renderer.shadowMap.enabled};
   },
   view(x,z,yaw,pitch=0){player.x=x;player.z=z;player.yaw=yaw;player.pitch=pitch;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera)},
+  inspectView(){viewScene.updateMatrixWorld(true);let triangles=0,meshes=0;viewRig?.root.traverse(o=>{if(o.isMesh){triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;meshes++}});return {present:!!viewRig,overlay:viewGun.parent===viewScene,triangles,meshes,ads:viewRig?.adsBlend,x:viewRig?.root.position.x,y:viewRig?.root.position.y,gesture:viewRig?.reloadPose,flash:viewRig?.flash.visible,smoke:viewRig?.smoke.filter(s=>s.mesh.visible).length,muzzle:viewRig?.muzzle.getWorldPosition(new THREE.Vector3()).toArray(),ammo,reserve,quality:graphicsMode}},
+  fixtureEquip(id){equipGun(WEAPONS.find(w=>w.id===id),false)},
   selectQuality(mode){graphicsMode=mode;updateQuality();realRender(scene,camera)},
 };`;
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp'};
@@ -212,10 +214,32 @@ async function periodFallback(browser,url){
     await g.page.locator('#deploy').click();const v=await g.page.evaluate(()=>testGame.inspectPeriod());assert.equal(v.length,2);assert.ok(v.every(p=>p.triangles<11592&&p.groups===3));console.log('PASS: Performance-mode infantry triangle budget',v.map(p=>p.triangles));
   }finally{await g.page.close();}
 }
+async function firstPerson(browser,url){
+ const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});
+ const inspect=()=>page.evaluate(()=>testGame.inspectView());const capture=async name=>{await page.evaluate(()=>testGame.render());if(process.env.IRON_FRONT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,name+'.png')});};
+ try{
+  await page.locator('#deploy').click();await page.evaluate(()=>testGame.arrange());await step(page,.16);
+  let v=await inspect();assert.ok(v.present&&v.overlay&&v.triangles>1000&&v.meshes<=12&&v.muzzle.every(Number.isFinite),JSON.stringify(v));const budget=v.triangles;await capture('view-hip');
+  await setPad(page,neutral,[6]);await step(page,.45);v=await inspect();assert.ok(v.ads>.98&&Math.abs(v.x)<.01,JSON.stringify(v));await capture('view-ads');
+  await setPad(page,neutral,[6,7]);await step(page,.04);v=await inspect();assert.equal(v.ammo,7);assert.equal(v.flash,true);assert.equal(v.smoke,1);await capture('view-flash');
+  await setPad(page,neutral);await step(page,.42);v=await inspect();assert.ok(!v.flash&&!v.smoke);await page.keyboard.press('r');await step(page,.72);v=await inspect();assert.ok(v.gesture>.85&&v.ammo===7&&v.reserve===80,JSON.stringify(v));await capture('view-reload');
+  await step(page,1.1);v=await inspect();assert.equal(v.ammo,8);assert.equal(v.reserve,79);assert.equal(v.gesture,0);
+  await page.setViewportSize({width:390,height:844});await step(page,.2);await capture('view-portrait');
+  await page.evaluate(()=>testGame.fixtureEquip('thompson'));assert.equal((await inspect()).present,false);await page.evaluate(()=>testGame.fixtureEquip('garand'));assert.ok((await inspect()).present);assert.deepEqual(errors,[]);console.log('PASS: first-person overlay, ADS, flash/smoke decay, reload timing/ammo, portrait, legacy swap',budget,'triangles');
+  await page.evaluate(()=>{testGame.selectQuality('performance');testGame.fixtureEquip('garand')});v=await inspect();assert.ok(v.triangles<budget,JSON.stringify(v));await setPad(page,neutral,[7]);await step(page,.04);v=await inspect();assert.equal(v.flash,true);assert.equal(v.smoke,0);console.log('PASS: Performance-mode view rig',v.triangles,'triangles, smoke disabled');
+ }finally{await page.close()}
+ const touch=await newGame(browser,url,'blocked',{quality:'balanced',mobile:true,viewport:{width:390,height:844}});try{
+  await touch.page.locator('#deploy').click();await touch.page.evaluate(()=>testGame.render());
+  assert.equal(await touch.page.locator('#touch').isVisible(),true);
+  assert.equal((await touch.page.evaluate(()=>testGame.inspectView())).present,true);
+  if(process.env.IRON_FRONT_SCREENSHOT_DIR)await touch.page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'view-mobile-touch.png')});
+  assert.deepEqual(touch.errors,[]);console.log('PASS: touch-mode portrait overlay and visible mobile controls');
+ }finally{await touch.page.close()}
+}
 async function visuals(browser,url){const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});const consoleErrors=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/.test(m.text().toLowerCase()))consoleErrors.push(m.text())});try{
   await page.locator('#deploy').click();await page.waitForFunction(()=>{const v=testGame.inspectVillage();return v.textures.length===8&&v.textures.every(t=>t[1])},undefined,{timeout:30000});await page.evaluate(()=>testGame.view(0,0,0,0));let v=await page.evaluate(()=>testGame.inspectVillage());
   assert.ok(v.layout.buildings>=12&&v.layout.hedgerowInstances>100&&v.layout.colliders>20,JSON.stringify(v.layout));assert.ok(v.spawnClear&&v.roadClear&&v.buildingSolid&&v.wallHit&&v.safe&&v.actorSpawnsClear,JSON.stringify(v));assert.ok(v.shadows);console.log('PASS: Normandy layout, all 8 textures, open road, solid buildings, blocker raycasts, 64 safe spawns',JSON.stringify(v));
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

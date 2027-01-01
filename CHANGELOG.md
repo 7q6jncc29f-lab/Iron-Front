@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01 — Part 1B.3 first-person presentation
+- Added an original Normandy starter-rifle view rig with rounded wood, steel and cloth materials, curled hands, tapered sleeves, walk/idle sway, centred ADS, recoil and reload gesture.
+- Dedicated first-person render pass keeps the model from intersecting world geometry without changing world obstacles or shooting raycasts.
+- Local muzzle flash, brief pooled smoke (Balanced/Quality only), muzzle-origin visual tracer and smaller cosmetic casing. Existing weapon rules, damage, ammunition and reload times remain unchanged.
+- Lower-triangle Performance rig; regression covers overlay, actual ammunition and reload, effects, weapon swaps and mobile viewport. Other weapons and theatres keep their existing visuals.
+
 ## 2027-01-01 — Part 1B.2 local Normandy infantry
 - Replaced the inherited modern-looking Normandy character with an original shared weighted skeletal mesh, exposed faces, rounded helmets, tailored field uniforms, boot/gaiter silhouettes and period-inspired equipment. US-style friendly and grey-green German-style hostile appearances use the same rig.
 - Added in-place idle/walk, foot and hand articulation, held-prop aiming/recoil presentation; model movement is derived from actual position change. No survival damage, rates, score or controls changed.

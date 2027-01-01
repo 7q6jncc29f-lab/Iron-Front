@@ -34,3 +34,7 @@ General historical appearance references (not imported images or models):
 - Australian War Memorial, German 1942 pattern field-grey helmet collection entry: https://www.awm.gov.au/collection/C108685 (shape and period colour reference only; no political or unit markings used).
 
 A candidate downloadable rig was identified but no verified, dependable redistribution/download was available in the workspace; the author chose an original rig rather than importing uncertain assets. These character appearances are stylized approximations, not verified museum replicas.
+
+## Part 1B.3 — first-person visuals
+
+`viewmodel.js` is entirely original project-authored display geometry and deterministic procedural wood, metal, cloth and skin textures, plus procedural flash and smoke sprite textures. No third-party weapon, hand, uniform, animation or effect asset is included. The starter-rifle resemblance is stylized, not a verified historical replica. No changes to inherited legacy credits.
