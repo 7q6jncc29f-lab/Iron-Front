@@ -4,22 +4,23 @@
 
 **Current part:** Part 1 — Normandy complete (in development)
 
-**Current subtask:** 1A.3 — mobile feedback: oversized imported soldier
+**Current subtask:** 1B.1 — authored Normandy village and visual checkpoint
 
-**Status:** Part 1A automated baseline gate passed, including the screenshot correction. Physical re-test requested. Part 1 is not released; next subtask remains 1B.1.
+**Status:** Part 1B.1 passed automated browser and visual/layout checks. Private preview updated; user device acceptance still pending. Part 1 is not released.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
 - Part 1A.1 tested code: `a33346d0756d643d4ca1dd6dfc8b0cbe1862b5af`; prior checkpoint head `f1f4d963ecf6983fb17d62073495e1d3faae7ff6`.
 - Part 1A.2 tested code commit: `20fa16c98675f909a4ceeca9c255bd48eec36c82`; prior checkpoint head `8126450bee87e44327bd104db114450e7c13eaaa`.
 - Part 1A.3 tested code commit: `405116908280c612202410a5fd13303bc24b9282` (this progress record is the subsequent documentation commit).
+- Part 1B.1 tested code commit: `6a4077521a3578625da235af1fba1498818eae92`. This progress record is the subsequent documentation commit. Pre-1B.1 rollback: `backup/part-1b1-c581356`.
 - Development branch: `codex/part-1a-baseline`.
 - Remote rollback branches: `backup/part-1a-255478cb` (original main) and `backup/part-1a2-f1f4d96` (last tested checkpoint before 1A.2). Remote `backup/part-1a3-8126450` preserves the pre-correction checkpoint. Local tags point to the same commits; the GitHub connector does not expose remote tag creation.
 - Main / production GitHub Pages remain unchanged.
 
 ## Playable development preview
 - Private owner-only preview requested by the user: https://iron-front-development-preview.cloudypony131072.chatgpt.site
-- Site source commit: `34e3eece1c96c6a58fd3fb8dac1dd3bce0e0e017`; built from the five application files matching the Part 1A.3 tested code. Deployment returned succeeded; same private preview URL and origin. Prior preview source commit `aa4eb628f89b17e8a118def63a14408e009fbf14` remains a rollback point.
+- Site source commit: `c199a6f4d1cf88592a4d1332a46178c09475994c` (Part 1B.1); six application files plus eight textures match the tested code byte-for-byte. Deployment `appgdep_6b3791801f68819191b17307aedae4a7` returned succeeded at the same private preview URL and origin. Prior 1A.3 preview source commit `34e3eece1c96c6a58fd3fb8dac1dd3bce0e0e017` remains a rollback point.
 - Preview is a separate origin, so the old production site's browser-local progression does not transfer automatically. No production deployment or main merge. Preserve the same preview project for later accepted checkpoints.
 
 ## Part 1A.1 summary
@@ -49,14 +50,24 @@
 - Full survival regression passed (movement, aim, fire/hits/reload, six first-wave opponents, wave clearance and wave 2, defeat/redeploy/storage; actual rig, empty/blocked/stalled model fallback); startup four logic checks and actual Chromium blocked-engine, retry, menu, armoury, deploy/pause smoke passed again using the versioned import. Syntax and diff checks passed. Higher waves and physical corrected iPhone appearance/controller are not yet verified.
 - Existing preview updated successfully under same link. Main remains unchanged and browser save key/schema is preserved.
 
+## Part 1B.1 — user graphics feedback
+
+- Replaced generic randomly placed Normandy structures with an original authored crossroads, 14 detailed buildings including church and ruined house, stone walls, shutters and doors, sandbags, crates, greenery, distant hills, atmospheric sky and optional static shadows. Other theatre layouts unchanged.
+- Eight local CC0 Poly Haven photo texture maps, 1.3 MB total, validated/downloaded then converted to WebP (see ASSET_CREDITS.md). Merged static geometry and instanced vegetation; lower mesh resolution in Performance mode on rebuild. Local material textures require no external image requests.
+- Added obstacle-aware rectangular collision, bullet blocker geometry, safe ally/enemy/tank spawn selection. Kept survival rules and save format. Fixed grass-plane foreground occlusion discovered in actual rendered desktop and portrait captures by rebuilding tessellated grass patches around the roads. Added original rounded, wood-grain starter rifle appearance in response to prominent blocky gun in screenshot; purely graphical, no performance/weapon balance changes.
+- Actual Chromium visual layout regression passed: 14 buildings, 1,054 hedge/tree instances, 84 colliders, all eight textures loaded, clear street, solid building collision and blocker raycast, 64 safe spawn samples and actual actors clear of geometry. Static shadows enabled in Balanced/Quality and disabled in Performance. No shader or page errors. Inspected actual final screenshots at 1170×780 and 390×844 with road visible and no foreground occlusion. 52 draw calls and ~256k triangles in measured Balanced opening view; not a real-device FPS benchmark.
+- Full survival regression passed: deployment/movement/aim/pause; hits/firing/reload, all six first-wave opponents, bonus and wave-two transition; damage/defeat/redeploy and saved progression; actual optional GLB parsed, idle/walk height and clearance, mixer cleanup, invalid/blocked/stalled model fallback. Startup 4/4 and real Chromium browser smoke passed again. Syntax checks and diff check passed.
+- The original animated soldier remains a modern placeholder, not historically authentic. The starter rifle is stylized procedural geometry (not a historically verified asset); other weapons still simple placeholders. Physical iPhone Safari and controller checks and sustained FPS remain outstanding.
+- Private preview updated successfully. Production main remains unchanged.
+
 ## Remaining / blockers
 - The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
 - The inherited GLB depicts a modern soldier, not a WWII uniform. Independently verify license lineage before release/replacement.
-- Campaign mission and Normandy graphics/environment have not started. Other theatres remain unchanged.
+- Campaign mission, period-correct soldiers, refined animation/weapon visuals and further Normandy environment polish remain. Other theatres remain unchanged.
 
 ## Next exact action
-Start **Part 1B.1 — coherent Normandy village layout and collision** from this tested branch. Identify a small original map plan (roads, village core, hedgerows, rubble and spawn locations), implement only Normandy environment/layout changes, ensure spawn/collision safety and keep survival regression passing. Do not start Part 1B.2 or 1C until a tested checkpoint is recorded. Keep actual device checks for the Part 1D/1E acceptance gate.
+Request user feedback on the Part 1B.1 private preview. Next **Part 1B.2**: further visual improvement with particular attention to historically appropriate infantry and character/weapon graphics. Preserve safe rollback branches and survival/layout regression, and keep actual device checks for the Part 1D/1E acceptance gate.
 
 ## Rollback
-Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1A.3 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+Production remains at the original baseline so reverting development is unnecessary. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1B.1 code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
