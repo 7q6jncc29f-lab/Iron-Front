@@ -142,3 +142,19 @@ html,body{touch-action:manipulation}
   #stick{width:88px;height:88px}.actionBtn.sprint{left:calc(env(safe-area-inset-left) + 108px)}
   .touchButtons{grid-template-columns:46px 46px 66px;grid-template-rows:repeat(2,46px);gap:7px}.actionBtn.fire{width:64px;height:64px}
 }
+
+/* 1D.10 stance controls: separate toggles, accessible on both orientations. */
+#stanceHud{font-size:10px;color:#dfd6b5;letter-spacing:.06em;font-weight:800;margin-top:4px}
+.actionBtn.stance{position:absolute;left:calc(env(safe-area-inset-left) + 137px);width:48px;height:48px;z-index:2;font-size:8.5px}
+.actionBtn.crouch{bottom:calc(env(safe-area-inset-bottom) + 217px)}
+.actionBtn.prone{bottom:calc(env(safe-area-inset-bottom) + 271px)}
+@media(max-width:450px){.actionBtn.stance{left:calc(env(safe-area-inset-left) + 126px)}.actionBtn.crouch{bottom:calc(env(safe-area-inset-bottom) + 226px)}.actionBtn.prone{bottom:calc(env(safe-area-inset-bottom) + 280px)}}
+@media(orientation:landscape) and (max-height:600px){
+ .actionBtn.stance{left:calc(env(safe-area-inset-left) + 123px);width:48px;height:48px}
+ .actionBtn.crouch{bottom:calc(env(safe-area-inset-bottom) + 83px)}
+ .actionBtn.prone{left:calc(env(safe-area-inset-left) + 177px);bottom:calc(env(safe-area-inset-bottom) + 29px)}
+}
+@media(orientation:landscape) and (max-height:360px){
+ .actionBtn.stance{left:calc(env(safe-area-inset-left) + 108px)}
+ .actionBtn.prone{left:calc(env(safe-area-inset-left) + 162px)}
+}

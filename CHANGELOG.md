@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.10 cover, crouch and prone
+- Three walkable River Town fighting ditches cut into terrain with ramped ends and actual height/raycast geometry; five raised sandbag cover positions. Separate mobile/keyboard/controller crouch and prone toggles, smooth camera transition and stance-dependent mobility and target height. Direct-fire segment clipping prevents stale visibility and solid corner hits. Existing saved progression and other theatres preserved. Versioned app metadata and manifest added.
+
 ## 2027-01-02 — Part 1D.9 Normandy ruined-building detail
 - Rebuilt 15 River Town ruined houses with thick beveled fractured wall meshes, real apertures, nonuniform masonry silhouettes, surviving window framing, exposed joists, fragmented roofs and irregular rubble drifts. Photo stone/plaster blend, local normal-map attenuation on plaster, baked recess shading and revised lighting. Fractured surfaces now serve as raycast geometry; movement footprints and mission layout remain.
 

@@ -8,7 +8,7 @@ const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const prefix = '/Iron-Front/';
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png','.webp':'image/webp','.wav':'audio/wav' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png','.webp':'image/webp','.wav':'audio/wav','.webmanifest':'application/manifest+json' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const name = url.pathname === prefix ? 'index.html' : url.pathname.slice(prefix.length);

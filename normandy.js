@@ -22,6 +22,17 @@ function gableGeometry(w,rise,depth){const shape=new THREE.Shape();shape.moveTo(
 function seeded(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 const colorPal=[0x374c26,0x455a2d,0x526a35,0x647a3b,0x7f8846,0x2e4929];
 
+// Fictional game-only depressions. Smooth walkable ends and side slopes,
+ // actual geometry and the player elevation use the same height function.
+export const RIVER_DITCHES=[
+ {x:-17.8,z:.2,hx:1.75,hz:4.0,depth:1.05},
+ {x:18.5,z:9.7,hx:1.80,hz:3.35,depth:1.02},
+ {x:-18.5,z:-57.0,hx:1.80,hz:4.15,depth:1.08}
+];
+export function ditchAt(x,z){return RIVER_DITCHES.find(d=>Math.abs(x-d.x)<d.hx&&Math.abs(z-d.z)<d.hz)||null}
+export function ditchHeight(x,z){const d=ditchAt(x,z);if(!d)return 0;const t=Math.min(1,(d.hx-Math.abs(x-d.x))/.72,(d.hz-Math.abs(z-d.z))/1.55);return -d.depth*Math.max(0,t);}
+export function ditchNavBlocked(x,z,r=.7){return RIVER_DITCHES.some(d=>Math.hypot(Math.max(0,Math.abs(x-d.x)-d.hx),Math.max(0,Math.abs(z-d.z)-d.hz))<r||Math.abs(x-d.x)<=d.hx&&Math.abs(z-d.z)<=d.hz)}
+export function ditchApproach(from,to){const d=ditchAt(to.x,to.z);if(!d)return to;const candidates=[{x:d.x-d.hx-1,z:d.z},{x:d.x+d.hx+1,z:d.z},{x:d.x,z:d.z-d.hz-1},{x:d.x,z:d.z+d.hz+1}];return candidates.sort((a,b)=>Math.hypot(from.x-a.x,from.z-a.z)-Math.hypot(from.x-b.x,from.z-b.z))[0];}
 export function normandyBlocked(obstacles,x,z,r=.65){
   if(Math.abs(x)+r>132||Math.abs(z)+r>132)return true;
   return obstacles.some(o=>o.hx!==undefined?Math.hypot(Math.max(0,Math.abs(x-o.x)-o.hx),Math.max(0,Math.abs(z-o.z)-o.hz))<r:Math.hypot(x-o.x,z-o.z)<o.r+r);
@@ -35,9 +46,9 @@ export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.r
 
 export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
   const river=layout==='river-town';
-  root.userData.map=river?'normandy-river-town-1D9':'normandy-village-1B1';
+  root.userData.map=river?'normandy-river-town-1D10':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
-  const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false}),leafInstances=[];
+  const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
   const q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),s=new THREE.Vector3(),matrix=new THREE.Matrix4(),local=new THREE.Matrix4(),parent=new THREE.Matrix4();
   function append(geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,base=null){e.set(rx,ry,rz);q.setFromEuler(e);local.compose(v.set(x,y,z),q,s.set(sx,sy,sz));if(base)matrix.multiplyMatrices(base,local);else matrix.copy(local);geo.applyMatrix4(matrix);if(geo.index){const non=geo.toNonIndexed();geo.dispose();geo=non}const bucket=batches.get(mat)||[];bucket.push(geo);batches.set(mat,bucket);}
@@ -79,7 +90,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   function leaf(x,y,z,sx,sy,sz){leafInstances.push({x,y,z,sx,sy,sz,ry:rnd(0,P*2),color:pick(colorPal)});}
   function hedgerow(x,z,len,rot=0){const b=baseAt(x,z,rot),p=new THREE.Vector3();for(let i=-len/2+.6;i<len/2;i+=1.2){for(let j=0;j<3;j++){p.set(i+rnd(-.28,.28),.65+j*.42,rnd(-.45,.45)).applyMatrix4(b);leaf(p.x,p.y,p.z,rnd(.74,1.30),rnd(.57,.96),rnd(.72,1.08))}}blocker(x,z,len,1.55,1.60,rot);}
   function tree(x,z,height=7){const b=baseAt(x,z,rnd(0,P*2)),p=new THREE.Vector3();cylinder(mats.trunk,.13,.42,height*.63,0,height*.315,0,11,b);for(let i=0;i<5;i++){const a=i*P*2/5+rnd(-.3,.3),sy=height*.33;const pos=new THREE.Vector3(Math.sin(a)*.65,height*.52,Math.cos(a)*.65);append(new THREE.CylinderGeometry(.06,.15,sy,7),mats.trunk,pos.x,pos.y,pos.z,Math.cos(a)*.55,0,-Math.sin(a)*.55,1,1,1,b);p.set(Math.sin(a)*height*.20,height*.68+rnd(-.2,.6),Math.cos(a)*height*.2).applyMatrix4(b);leaf(p.x,p.y,p.z,height*rnd(.22,.29),height*rnd(.19,.25),height*rnd(.19,.27))}leaf(x,height*.83,z,height*.27,height*.25,height*.26);for(let k=0;k<4;k++)leaf(x+rnd(-1.7,1.7),height*.74+rnd(-.3,.8),z+rnd(-1.7,1.7),height*.18,height*.18,height*.18);obstacles.push({x,z,r:.43});const trunkHit=new THREE.Mesh(new THREE.CylinderGeometry(.25,.42,height*.65,8),colliderMat);trunkHit.position.set(x,height*.325,z);trunkHit.visible=false;root.add(trunkHit);blockers.push(trunkHit);}
-  function sandbags(x,z,len,rot=0){const b=baseAt(x,z,rot);for(let j=0;j<3;j++)for(let i=-len/2+.35;i<len/2;i+=.71){append(new THREE.SphereGeometry(1,10,7),mats.sand,i+(j%2?.23:0),.18+j*.28,0,0,0,rnd(-.10,.10),.39,.20,.31,b)}blocker(x,z,len,.66,.89,rot);}
+  function sandbags(x,z,len,rot=0,rows=3){const b=baseAt(x,z,rot);for(let j=0;j<rows;j++)for(let i=-len/2+.35;i<len/2;i+=.71){append(new THREE.SphereGeometry(1,10,7),mats.sand,i+(j%2?.23:0),.18+j*.28,0,0,0,rnd(-.10,.10),.39,.20,.31,b)}blocker(x,z,len,.66,rows===3?.89:.38+(rows-1)*.28,rot);}
   function crate(x,z,rot=0){const b=baseAt(x,z,rot);box(mats.wood,1.0,.90,.95,0,.45,0,0,b);for(const side of [-1,1]){box(mats.lightWood,1.02,.10,.98,0,side*.31+.45,0,0,b);for(const a of [-.43,.43])box(mats.lightWood,.10,.82,.98,a,.45,0,0,b)}blocker(x,z,1,.95,.9,rot);}
   // Grass is cut around the roads rather than layered beneath them. Smaller
   // patches also avoid the origin-aligned terrain triangle clipping artifact.
@@ -90,7 +101,16 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     for(let i=0;i<uv.count;i++){const x=positions.getX(i),z=positions.getZ(i),n=(Math.sin(x*.08+Math.sin(z*.041))*Math.cos(z*.062)+1)/2;uv.setXY(i,x/2,z/2);shade.setRGB(.77+n*.17,.81+n*.14,.62+n*.15);colors.push(shade.r,shade.g,shade.b)}
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));patches.push(g);
   }
-  if(river){fieldPatch(-150,150,-150,-32);fieldPatch(-150,150,-18,150);}
+  if(river){
+    // Cut the actual ground, rather than laying a decorative ditch over a flat plane.
+    for(const [z1,z2] of [[-150,-32],[-18,150]]){
+      const ds=RIVER_DITCHES.filter(d=>d.z>z1&&d.z<z2),xs=[-150,150,...ds.flatMap(d=>[d.x-d.hx,d.x+d.hx])].sort((a,b)=>a-b),zs=[z1,z2,...ds.flatMap(d=>[d.z-d.hz,d.z+d.hz])].sort((a,b)=>a-b);
+      for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
+        const a=xs[i],b=xs[i+1],c=zs[j],e=zs[j+1];
+        if(!ditchAt((a+b)/2,(c+e)/2))fieldPatch(a,b,c,e);
+      }
+    }
+  }
   else{
   for(const [x1,x2] of [[-150,-4.84],[4.84,150]]){fieldPatch(x1,x2,-150,-25.64);fieldPatch(x1,x2,-16.36,150)}
   // Fill the outlying ends beyond the paved extents, and maintain a thin
@@ -101,6 +121,31 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   const terrain=mergeGeometries(patches,false);for(const patch of patches)patch.dispose();
   const ground=new THREE.Mesh(terrain,mats.grass);ground.receiveShadow=true;ground.name='Detailed Normandy ground';root.add(ground);
   if(river){
+    // The earth itself participates in gunfire/visibility raycasts.
+    ground.material.side=THREE.DoubleSide;blockers.push(ground);
+    const earth=surface('stone',0x958269,true,.48);earth.vertexColors=true;earth.side=THREE.DoubleSide;
+    const ditchLining=solidMat(0x68563d),ditchCover=[];
+    for(const d of RIVER_DITCHES){
+      const nx=Math.ceil(d.hx*2/.20),nz=Math.ceil(d.hz*2/.20),xs=Array.from({length:nx+1},(_,i)=>-d.hx+2*d.hx*i/nx),zs=Array.from({length:nz+1},(_,i)=>-d.hz+2*d.hz*i/nz);
+      const pos=[],uv=[],col=[],indices=[];
+      for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){
+        const x=d.x+xs[i],z=d.z+zs[j],y=ditchHeight(x,z);pos.push(x,y-.015,z);uv.push(x/1.3,z/1.3);
+        const shade=.66+.34*(1+y/d.depth);col.push(shade,shade*.93,shade*.82);
+        if(i<xs.length-1&&j<zs.length-1){const n=j*xs.length+i;indices.push(n,n+xs.length,n+1,n+1,n+xs.length,n+xs.length+1);}
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(indices);g.computeVertexNormals();
+      const mesh=new THREE.Mesh(g,earth);mesh.name='Walkable fighting ditch';mesh.receiveShadow=true;root.add(mesh);blockers.push(mesh);
+      // Low-profile timber and irregular earth at the sides leave both sloping ends open.
+      for(const side of [-1,1]){
+        for(let z=d.z-d.hz+1.7;z<d.z+d.hz-1.7;z+=.65){
+          const x=d.x+side*(d.hx-.40);box(ditchLining,.075,.51,.10,x,ditchHeight(x,z)+.25,z,0,null,0,-side*.12);
+        }
+        for(let z=d.z-d.hz+1.7;z<d.z+d.hz-1.7;z+=.85){const x=d.x+side*(d.hx+.19);append(new THREE.DodecahedronGeometry(1,0),mats.dirt,x,.10,z,0,rnd(-P,P),0,.24,.16,.43)}
+      }
+      for(let z=d.z-d.hz+1.70;z<d.z+d.hz-1.70;z+=.40)box(mats.wood,1.18,.055,.29,d.x,-d.depth+.035,z,rnd(-.025,.025));
+      ditchCover.push({x:d.x,z:d.z,depth:d.depth});
+    }
+    root.userData.ditches=ditchCover;
     // The two banks are actual separate ground meshes with a single level crossing.
     // Water is below the walkable terrain; navigation colliders span the river
     // on either side of the bridge, including the outer map boundary.
@@ -413,6 +458,9 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       crate(x+2.0,z-1.9,.13);
     }
     gunPosition(17,-10,P);gunPosition(22,-10,P*.95);
+    const bagCover=[[-5.85,-1.5,3.6,P/2],[5.9,-5.6,3.8,P/2],[-12,-15.5,3.6,0],[17,5.85,3.4,0],[-5.9,-39,3.6,P/2]];
+    for(const [x,z,len,rot] of bagCover)sandbags(x,z,len,rot,4);
+    root.userData.cover=bagCover.map(([x,z,len,rot])=>({x,z,len,rot,height:1.22}));
     // Small-scale street clutter, masonry fragments and damaged roadside walls.
     for(const [x,z,len,rot] of [[-18,15,4,0],[15,-14,4,0],[-19,-37,5,0],[22,-35,5,0],[-36,8,8,P/2],[40,-12,7,P/2]])stoneWall(x,z,len,rot,.72);
     for(const [x,z,h] of [[-20,1,6],[23,5,7],[-43,31,8],[38,24,7],[-44,-44,7],[40,-68,6]])tree(x,z,h);
@@ -438,7 +486,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   // Instanced irregular foliage: natural silhouettes without a draw call per clump.
   const leafGeo=new THREE.SphereGeometry(1,quality==='performance'?8:12,quality==='performance'?6:9),lp=leafGeo.attributes.position;for(let i=0;i<lp.count;i++){const x=lp.getX(i),y=lp.getY(i),z=lp.getZ(i),scale=1+.12*Math.sin(7*x+3*y)*Math.cos(6*z-5*y)+.045*Math.sin(14*y+8*z);lp.setXYZ(i,x*scale,y*scale,z*scale)}leafGeo.computeVertexNormals();const leafMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});const leaves=new THREE.InstancedMesh(leafGeo,leafMat,leafInstances.length);const color=new THREE.Color();for(let i=0;i<leafInstances.length;i++){const a=leafInstances[i];matrix.compose(v.set(a.x,a.y,a.z),q.setFromEuler(e.set(0,a.ry,0)),s.set(a.sx,a.sy,a.sz));leaves.setMatrixAt(i,matrix);leaves.setColorAt(i,color.setHex(a.color));}leaves.castShadow=true;leaves.receiveShadow=true;leaves.instanceMatrix.needsUpdate=true;leaves.name='Hedgerows and canopy';root.add(leaves);
   // Subtle grass blades along the road margins, instanced and not collidable.
-  const grassGeo=new THREE.PlaneGeometry(.16,.40);grassGeo.translate(0,.18,0);const grassMat=solidMat(0xffffff);grassMat.side=THREE.DoubleSide;const count=quality==='performance'?230:600,grass=new THREE.InstancedMesh(grassGeo,grassMat,count);for(let i=0;i<count;i++){const side=i%2?-1:1,x=side*rnd(5.7,27),z=rnd(-70,60);let y=0;if(normandyBlocked(obstacles,x,z,.05)||(river?(z>-33&&z<-17):Math.abs(z+21)<4.8))y=-5;matrix.compose(v.set(x,y,z),q.setFromEuler(e.set(rnd(-.14,.14),rnd(0,P*2),rnd(-.14,.14))),s.set(rnd(.6,1.4),rnd(.50,1.35),1));grass.setMatrixAt(i,matrix);grass.setColorAt(i,color.setHex(pick([0x526743,0x657744,0x78834a,0x798759])))}grass.instanceMatrix.needsUpdate=true;root.add(grass);
+  const grassGeo=new THREE.PlaneGeometry(.16,.40);grassGeo.translate(0,.18,0);const grassMat=solidMat(0xffffff);grassMat.side=THREE.DoubleSide;const count=quality==='performance'?230:600,grass=new THREE.InstancedMesh(grassGeo,grassMat,count);for(let i=0;i<count;i++){const side=i%2?-1:1,x=side*rnd(5.7,27),z=rnd(-70,60);let y=0;if(normandyBlocked(obstacles,x,z,.05)||(river?(z>-33&&z<-17||!!ditchAt(x,z)):Math.abs(z+21)<4.8))y=-5;matrix.compose(v.set(x,y,z),q.setFromEuler(e.set(rnd(-.14,.14),rnd(0,P*2),rnd(-.14,.14))),s.set(rnd(.6,1.4),rnd(.50,1.35),1));grass.setMatrixAt(i,matrix);grass.setColorAt(i,color.setHex(pick([0x526743,0x657744,0x78834a,0x798759])))}grass.instanceMatrix.needsUpdate=true;root.add(grass);
   // Distant soft silhouettes outside collision limits hide the hard horizon.
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.

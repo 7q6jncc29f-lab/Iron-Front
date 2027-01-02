@@ -26,7 +26,7 @@ function harness() {
   const importPromise = new Promise((resolve, reject) => { resolveImport = resolve; rejectImport = reject; });
   new vm.Script(boot, {
     importModuleDynamically(specifier) {
-      assert.equal(specifier, './game.js?v=1d9');
+      assert.equal(specifier, './game.js?v=1d10');
       return importPromise;
     }
   }).runInContext(context);
@@ -56,4 +56,15 @@ test('rejected module import shows a retry screen and keeps actions disabled', a
 test('slow loading shows recovery screen and a late success dismisses it', async () => {
   const h = harness(); h.timeout(); assert.ok(h.isDisabled()); assert.equal(h.elements.fatal.style.display, 'flex');
   assert.match(h.elements.fatalMessage.textContent, /too long/); await h.success(); assert.ok(h.isEnabled()); assert.equal(h.elements.fatal.style.display, 'none');
+});
+
+test('release number matches document, home-screen name, menu and app manifest',()=>{
+ const title=html.match(/<title>Iron Front (1D\.\d+) — Normandy<\/title>/)[1];
+ const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
+ assert.equal(manifest.name,'Iron Front '+title+' — Normandy');
+ assert.equal(manifest.short_name,'Iron Front '+title);
+ assert.ok(html.includes('content="Iron Front '+title+'"'));
+ assert.ok(html.includes('DEVELOPMENT '+title));
+ assert.ok(html.includes('./game.js?v='+title.toLowerCase().replace('.','')));
+ assert.equal(manifest.start_url,'./');
 });

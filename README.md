@@ -1,13 +1,15 @@
-IRON FRONT — NORMANDY (Part 1D.9 fractured river-town buildings preview)
+IRON FRONT — NORMANDY (Part 1D.10 cover and player stance preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
 2. Open your existing GitHub Iron-Front repository.
-3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, audio.js, campaign.js, controls.js, navigation.js, config.js, styles.css, icon.png and the assets directory in the same relative layout. Do not upload this checkpoint to production main until approved.
+3. Development only: keep index.html, game.js, normandy.js, infantry.js, viewmodel.js, audio.js, campaign.js, controls.js, navigation.js, config.js, styles.css, icon.png, manifest.webmanifest and the assets directory in the same relative layout. Do not upload this checkpoint to production main until approved.
 4. Commit only to the development branch for now. Main file MUST stay named index.html in the repository root.
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- Normandy Campaign stance controls: separate crouch and prone toggles (tap again to stand), lower camera/target height and slower movement; iPhone CROUCH/PRONE, desktop C/Z, Xbox B/A. River Town adds three genuinely lowered walkable fighting ditches, sloped entrances and five raised sandbag cover positions. Direct NPC fire checks the current height-aware shot segment and stops at solid cover; mortar warning zones remain area hazards. NPCs route around ditches for now.
+- Release naming: Iron Front 1D.10 is shown in the browser title, app manifest, iPhone home-screen metadata, in-game menu and hosted Site title. Future checkpoints must update all version labels and their cache-busting version together; keep the existing private URL to preserve browser saves. Existing installed shortcuts may keep an old OS-managed label.
 - Stone Crossing ruins rebuilt as continuous fractured masonry shells with irregular crowns, actual openings, stone/plaster material blending, darker recesses, supported broken rafters, irregular rubble heaps and street-edge fragments. Raycast colliders use the same fractured geometry, while movement retains the prior conservative footprint. Original procedural art; not a scanned or imported high-poly asset pack.
 - The Stone Crossing: new original fictional Normandy river-town campaign, with 31 buildings including bomb-damaged masonry shells, stone bridge with real crossing and blocked riverbanks, church, paved quays, rubble, three wrecked tanks and two static 20mm-inspired gun emplacements. The Crossroads mission remains selectable; independent mission records preserve the old campaign saves. Tanks and guns are static collision scenery in this map pass, not active units.
 - Normandy campaign opponents: movement-driven alternating planted-foot IK, predictive stepping, smooth turning/acceleration, weight transfer, carry/aim transitions, two-hand weapon grip and staged non-gory defeat poses. Refined smock, collar, face and joint blending. Original procedural animation; not motion capture.

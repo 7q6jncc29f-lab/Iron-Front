@@ -67,3 +67,6 @@ Original procedural fictional river-town level, church, two-arch bridge, vehicle
 
 ## Part 1D.9 — Ruined building geometry and materials
 Original procedural fractured wall topology, arch/window and rubble geometry, timberwork and shader authored in normandy.js. Existing CC0 Poly Haven texture assets reused for stone, plaster and roof; no new third-party media or models.
+
+## Part 1D.10 — Cover and stance
+Original procedural fighting ditches, timber lining and sandbag positions built using existing project geometry and local CC0 texture maps. No new external assets or audio.
