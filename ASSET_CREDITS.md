@@ -61,3 +61,6 @@ Original procedural role silhouettes and warning effects; no new third-party ass
 
 ## Part 1D.7 — Normandy opponents
 Original procedural skin refinements and movement-driven IK animation authored in infantry.js; no external model, texture, animation or motion capture imported. Existing uniform references and asset credits remain applicable.
+
+## Part 1D.8 — River town
+Original procedural fictional river-town level, church, two-arch bridge, vehicles and static gun emplacements authored in normandy.js; existing local CC0 textures reused. No film-set geometry, imagery, music or other third-party assets copied.

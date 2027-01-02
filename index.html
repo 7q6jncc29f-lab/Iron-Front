@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="icon" href="./icon.png">
 <title>IRON FRONT — Normandy · 1D.7 enemy animation preview</title>
-<link rel="stylesheet" href="./styles.css?v=1d7">
+<link rel="stylesheet" href="./styles.css?v=1d8">
 </head>
 <body>
 <div id="game"></div>
@@ -20,9 +20,9 @@
   <p id="modelStatus" role="status" aria-live="polite" style="color:#d8bc80;font-size:11px;letter-spacing:.12em">STARTING 3D ENGINE…</p><section class="panel">
     <div class="modeTabs" role="group" aria-label="Game mode"><button id="modeCampaign" type="button" aria-pressed="true" class="active"><b>CAMPAIGN</b><small>Normandy mission</small></button><button id="modeSurvival" type="button" aria-pressed="false"><b>SURVIVAL</b><small>Legacy modes</small></button></div>
     <div id="missionBrief">
-      <div class="missionBriefTitle"><span class="micro">MISSION 01 · FICTIONAL SCENARIO</span><h2>HOLD THE CROSSROADS</h2><p>Reach the village crossroads, defend it against the approaching force, then move to the evacuation point.</p></div>
+      <div class="missionBriefTitle"><span class="micro">MISSION 01 · FICTIONAL SCENARIO</span><h2 id="missionName">THE STONE CROSSING</h2><p id="missionDescription">Advance through a ruined Norman river town, defend the bridge, then cross to the far-bank evacuation square.</p></div>
       <ol class="missionObjectives"><li>Reach the gold objective marker.</li><li>Defeat the incoming mixed infantry squad. Watch for marked danger zones.</li><li>Reach the green evacuation marker.</li></ol>
-      <div class="missionSettings"><label for="difficulty">DIFFICULTY <select id="difficulty"><option value="recruit">Recruit</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label><span id="missionDifficultyHint">20 opponents</span></div>
+      <div class="missionSettings"><label for="missionSelect">MAP <select id="missionSelect"><option value="river-town">River Town</option><option value="crossroads">Crossroads</option></select></label><label for="difficulty">DIFFICULTY <select id="difficulty"><option value="recruit">Recruit</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label><span id="missionDifficultyHint">20 opponents</span></div>
       <p id="missionRecord" class="micro">Not yet completed</p>
     </div>
     <div id="theatreSelect" class="hidden"><div class="heading"><strong>Choose your battlefield</strong><span class="hint">5 theatres</span></div><div class="theatres" id="theatres"></div></div>
@@ -58,7 +58,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1d7').then(() => {
+  import('./game.js?v=1d8').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });

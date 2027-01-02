@@ -1,4 +1,4 @@
-IRON FRONT — NORMANDY (Part 1D.7 enemy locomotion preview)
+IRON FRONT — NORMANDY (Part 1D.8 river town preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
@@ -8,6 +8,7 @@ UPLOAD TO GITHUB
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- The Stone Crossing: new original fictional Normandy river-town campaign, with 31 buildings including bomb-damaged masonry shells, stone bridge with real crossing and blocked riverbanks, church, paved quays, rubble, three wrecked tanks and two static 20mm-inspired gun emplacements. The Crossroads mission remains selectable; independent mission records preserve the old campaign saves. Tanks and guns are static collision scenery in this map pass, not active units.
 - Normandy campaign opponents: movement-driven alternating planted-foot IK, predictive stepping, smooth turning/acceleration, weight transfer, carry/aim transitions, two-hand weapon grip and staged non-gory defeat poses. Refined smock, collar, face and joint blending. Original procedural animation; not motion capture.
 - Normandy campaign Standard and Veteran: one 20-enemy mixed squad (15 infantry, 2 mortar specialists, 1 rocket-launcher specialist, 2 MG42 gunners), staged together from one fictional village entry region. Recruit uses 8 opponents. Distinct original carried silhouettes, MG42 visual burst effect, bounded arcade danger-zone warnings for explosive specialists, coordinated group release and shared player-damage pacing.
 - Optional landscape/full-screen display from menu, HUD and pause. Native full-screen and orientation lock where supported; iPhone Safari fallback guides manual rotation and Open as Web App. Landscape controls adapt to available space and safe insets; portrait unchanged. Switching does not reload the game or alter saves.

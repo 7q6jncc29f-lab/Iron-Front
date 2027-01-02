@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.8 Normandy river town
+- Original fictional Stone Crossing layout: separated riverbanks, walkable stone bridge, ruined and intact town buildings, church, three static tank wrecks and two static 20mm-inspired gun positions. Existing coordinated squad, bridge defense and far-bank evacuation. Prior Crossroads mission selectable, save keys for old progress unchanged; new mission record independent.
+
 ## 2027-01-02 — Part 1D.7 Normandy enemy animation
 - Movement-driven world-space boot contacts, predictive alternating steps, smoother acceleration and turning, pelvis reach/weight shift, coordinated head and torso, animated carry/aim transition and two-hand grips. Staged non-gory collapse. Refined proportions, face, collar and cloth joint blending. Normandy Campaign enemy only; no map, audio, loadout, save-schema or other-theatre changes.
 

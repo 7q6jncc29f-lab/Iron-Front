@@ -27,3 +27,18 @@ test('standard squad roster contains exactly 20 mixed opponents',async()=>{
  assert.deepEqual(Object.fromEntries(['infantry','mortar','launcher','mg42'].map(role=>[role,r.filter(x=>x===role).length])),{infantry:15,mortar:2,launcher:1,mg42:2});
  assert.equal(m.squadRoster('recruit').length,8);assert.equal(m.squadRoster('veteran').length,20);
 });
+
+test('river-town stages and mission records are independent from Crossroads',async()=>{
+ const m=await moduleReady,values={},store={getItem:k=>values[k],setItem:(k,v)=>values[k]=v};
+ const c=m.createCampaign('standard','river-town');assert.equal(c.mission,'river-town');
+ assert.equal(m.stepCampaign(c,1,{x:0,z:-21},0,()=>true),null);
+ assert.equal(m.stepCampaign(c,1,{x:0,z:-15},0,()=>true),'contact');
+ for(let i=0;i<5;i++)m.stepCampaign(c,1,{x:0,z:-15},0,()=>true);
+ assert.equal(m.stepCampaign(c,1,{x:0,z:-15},0,()=>true),'clear');
+ assert.equal(m.stepCampaign(c,1,{x:0,z:-44},0,()=>true),'victory');
+ const old=m.loadCampaignResults(store),river=m.loadCampaignResults(store,'river-town');
+ m.saveCampaignResult(old,m.createCampaign(),'victory',120,7,store);
+ m.saveCampaignResult(river,c,'victory',90,20,store);
+ assert.equal(m.loadCampaignResults(store).last.kills,7);
+ assert.equal(m.loadCampaignResults(store,'river-town').last.kills,20);
+});
