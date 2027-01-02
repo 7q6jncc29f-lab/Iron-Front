@@ -41,8 +41,8 @@ window.testGame={
       const inv=a.mesh.matrixWorld.clone().invert(),temp=new THREE.Vector3(),positions=r.body.geometry.attributes.position;
       for(let i=0;i<positions.count;i++){r.body.getVertexPosition(i,temp).applyMatrix4(r.body.matrixWorld).applyMatrix4(inv);localBox.expandByPoint(temp);}
       return {height:localBox.max.y-localBox.min.y,ground:localBox.min.y,width:localBox.max.x-localBox.min.x,centerX:center.x,centerZ:center.z,
-        pose:r.pose,gait:r.gait,aim:r.aim,phase:r.phase,bones:r.body.skeleton.bones.length,triangles:r.asset.triangles,groups:r.asset.groups,faction:r.asset.faction,uniform:r.asset.uniform,maps:r.body.material.filter(m=>m.map).map(m=>m.map.name),
-        health:a.health,proxyCount:shootables.filter(o=>o.userData.actor===a&&o.userData.hitProxy).length,visualNotRaycast:!shootables.includes(r.body),sharesGeometry:([...friends,...enemies].filter(b=>b!==a&&b.ally===a.ally&&b.periodRig&&b.periodRig.asset.role===r.asset.role).every(b=>b.periodRig.body.geometry===r.body.geometry))};
+        pose:r.pose,gait:r.gait,aim:r.aim,phase:r.phase,bones:r.body.skeleton.bones.length,triangles:r.asset.triangles,groups:r.asset.groups,faction:r.asset.faction,uniform:r.asset.uniform,rank:r.asset.rank,helmet:r.asset.helmet,maps:r.body.material.filter(m=>m.map).map(m=>m.map.name),
+        health:a.health,proxyCount:shootables.filter(o=>o.userData.actor===a&&o.userData.hitProxy).length,visualNotRaycast:!shootables.includes(r.body),sharesGeometry:([...friends,...enemies].filter(b=>b!==a&&b.ally===a.ally&&b.periodRig&&b.periodRig.asset.role===r.asset.role&&b.periodRig.asset.uniform===r.asset.uniform&&b.periodRig.asset.rank===r.asset.rank&&b.periodRig.asset.helmet===r.asset.helmet).every(b=>b.periodRig.body.geometry===r.body.geometry))};
     });
   },
   samplePeriod(moving){
@@ -74,6 +74,9 @@ window.testGame={
     for(let i=0;i<32;i++)frames.push(this.motionStep(0,-1.4,true));
     for(let i=0;i<40;i++)frames.push(this.motionStep(0,0,false));
     return frames;
+  },
+  uniformPortrait(index,angle=0){
+    for(const e of enemies)unregisterActor(e);enemies=[];const a=buildSoldier(false,'infantry',index);enemies.push(a);registerActor(a);this.enemyPortrait(angle);return this.inspectPeriod().find(p=>p.rank);
   },
   enemyPortrait(angle=0){
     if(!enemies.length)spawnSoldier(false);
@@ -146,7 +149,7 @@ window.testGame={
   hitFixture(){const a=enemies[0];actorDamage(a,12,'player');return this.combatInspect()},
   killFixture(){actorDamage(enemies[0],999,'player',true);return this.combatInspect()},
   damageFromEnemy(){shotAtPlayer(8,enemies[0]);updateVisualHud(0);},
-  squadInspect(){scene.updateMatrixWorld(true);return {ready:campaign?.squadReady,pending:campaign?.pending,alive:enemies.length,visible:enemies.filter(a=>a.mesh.visible).length,roster:enemies.map(a=>({role:a.role,meshRole:a.periodRig?.asset.role,triangles:a.periodRig?.asset.triangles,x:a.mesh.position.x,z:a.mesh.position.z,px:a.mesh.visible,registered:shootables.some(o=>o.userData.actor===a)})),hazards:squadHazards.map(h=>({kind:h.kind,x:h.x,z:h.z,t:h.remaining})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,hp:player.hp,allSafe:enemies.every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}},
+  squadInspect(){scene.updateMatrixWorld(true);return {ready:campaign?.squadReady,pending:campaign?.pending,alive:enemies.length,visible:enemies.filter(a=>a.mesh.visible).length,roster:enemies.map(a=>({role:a.role,meshRole:a.periodRig?.asset.role,uniform:a.periodRig?.asset.uniform,rank:a.periodRig?.asset.rank,helmet:a.periodRig?.asset.helmet,triangles:a.periodRig?.asset.triangles,x:a.mesh.position.x,z:a.mesh.position.z,px:a.mesh.visible,registered:shootables.some(o=>o.userData.actor===a)})),hazards:squadHazards.map(h=>({kind:h.kind,x:h.x,z:h.z,t:h.remaining})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,hp:player.hp,allSafe:enemies.every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}},
   specialistFixture(role){const a=enemies.find(e=>e.role===role);for(const e of [...enemies,...friends]){e.attackCD=1e6;e.speed=0;}player.x=0;player.z=-21;player.hp=100;player.invuln=0;campaign.pressureWait=0;a.mesh.position.set(0,0,-31);a.attackCD=0;a.visionWait=a.senseWait=0;movePlayer(0);scene.updateMatrixWorld(true);},
   armourInspect(){scene.updateMatrixWorld(true);return tanks.filter(a=>a.campaignArmour).map(a=>({x:a.mesh.position.x,z:a.mesh.position.z,hp:a.health,path:a.patrol,clear:!npcBlocked(a.mesh.position.x,a.mesh.position.z,3.15),registered:shootables.some(m=>m.userData.actor===a),batches:a.mesh.getObjectsByProperty('isMesh',true).length,cd:a.attackCD}));},
   armourFixture(){for(const a of [...enemies,...friends]){a.attackCD=1e6;a.speed=0;}for(const a of tanks)a.attackCD=1e6;return this.armourInspect();},
@@ -338,6 +341,21 @@ async function campaignEnemyGraphics(browser,url){
     }finally{await page.close()}
   }
 }
+async function uniform29(browser,url){
+ for(const quality of ['performance','balanced','quality']){
+  const {page,errors}=await newGame(browser,url,'blocked',{campaign:true,quality,mobile:true,viewport:{width:390,height:844}});
+  const shaderErrors=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/i.test(m.text()))shaderErrors.push(m.text())});
+  try{
+   await page.locator('#deploy').click();
+   const variants=[[0,'field-tunic','Scharführer'],[1,'spring-smock','Schütze'],[2,'dot-tunic','Schütze'],[3,'spring-smock','Sturmmann'],[5,'field-tunic','Rottenführer'],[7,'field-tunic','Unterscharführer']];
+   for(const [index,cut,rank] of variants){
+    const r=await page.evaluate(i=>testGame.uniformPortrait(i),index);assert.equal(r.uniform,cut);assert.equal(r.rank,rank);assert.equal(r.groups,4);assert.ok(r.height>1.85&&r.height<2.15&&Math.abs(r.ground)<.10&&r.proxyCount>=10&&r.visualNotRaycast,JSON.stringify(r));assert.ok(r.triangles<(quality==='performance'?15000:35000),JSON.stringify(r));
+    if(process.env.IRON_FRONT_SCREENSHOT_DIR&&quality==='balanced'){await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'uniform-'+index+'.png')});await page.evaluate(i=>testGame.uniformPortrait(i,Math.PI*.42),index);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'uniform-side-'+index+'.png')});}
+   }
+   assert.deepEqual(shaderErrors,[]);assert.deepEqual(errors,[]);console.log('PASS: six uniform/rank variants, geometry budget, hit proxies and renderer',quality);
+  }finally{await page.close();}
+ }
+}
 async function periodModels(browser,url){
   const {page,errors}=await newGame(browser,url,'blocked',{quality:'balanced',viewport:{width:1170,height:780}});
   const consoleErrors=[],modelRequests=[];page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|texture/.test(m.text().toLowerCase()))consoleErrors.push(m.text())});page.on('request',r=>{if(r.url()===modelURL)modelRequests.push(r.url())});
@@ -424,7 +442,7 @@ async function graphics28(browser,url){
    for(const k of ['muzzle-flash','streak','debris','ember','dust-ring','scorch','dirt-burst'])assert.ok(v.kinds.includes(k),JSON.stringify(v));assert.ok(v.finite);
    if(process.env.IRON_FRONT_SCREENSHOT_DIR&&quality==='balanced'){await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'blast-visuals.png')});const a=await page.evaluate(()=>testGame.armourInspect());await page.evaluate(p=>testGame.riverView(p.x,p.z+9,0,.03),a[0]);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'tank-detail.png')});}
    v=await page.evaluate(()=>testGame.graphics28Storm());assert.ok(v.effects<=170&&v.scorches<=10&&v.finite,JSON.stringify(v));await page.evaluate(()=>testGame.advance(15));v=await page.evaluate(()=>testGame.graphics28Inspect());assert.equal(v.scorches,0);
-   await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();v=await page.evaluate(()=>testGame.graphics28Inspect());assert.equal(v.effects,0);assert.deepEqual(shaderErrors,[]);assert.deepEqual(errors,[]);console.log('PASS: 1D.28 armour tracks, cosmetic-only hit registration, worn infantry, flashes, capped blast debris and cleanup',quality);
+   await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();v=await page.evaluate(()=>testGame.graphics28Inspect());assert.equal(v.effects,0);assert.deepEqual(shaderErrors,[]);assert.deepEqual(errors,[]);console.log('PASS: 1D.29 armour tracks, cosmetic-only hit registration, worn infantry, flashes, capped blast debris and cleanup',quality);
   }finally{await page.close();}
  }
 }
@@ -500,8 +518,8 @@ async function campaignCoverStances(browser,url){
  const force=()=>page.evaluate(()=>testGame.forcedCoverShot());
  const fixture=(ex,ez,px,pz)=>page.evaluate(([a,b,c,d])=>testGame.coverFixture(a,b,c,d),[ex,ez,px,pz]);
  try{
-  assert.match(await page.title(),/Iron Front 1D.28/);
-  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.28');
+  assert.match(await page.title(),/Iron Front 1D.29/);
+  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.29');
   await page.locator('#deploy').click();assert.equal((await inspect()).terrainMeshes,3);
   let room=await page.evaluate(()=>testGame.interiorInspect());console.log('ENTERABLE',JSON.stringify(room));assert.equal(room.rooms.length,4);assert.ok(room.rooms.every(r=>r.clear&&r.npcExcluded&&r.approach),JSON.stringify(room));assert.equal(room.cover,4);assert.equal(room.rubble,12);
   // Actual keyboard inputs through matching front and rear openings.
@@ -607,7 +625,7 @@ async function campaignSquad(browser,url){
   assert.ok(staged.pending>0&&!staged.ready&&staged.visible===0,JSON.stringify(staged));
   await step(page,.40);let s=await inspect();assert.equal(s.alive,20);assert.equal(s.visible,20);assert.equal(s.ready,true);assert.equal(s.pending,0);
   const counts=Object.fromEntries(['infantry','mortar','launcher','mg42'].map(r=>[r,s.roster.filter(a=>a.role===r).length]));
-  assert.deepEqual(counts,{infantry:15,mortar:2,launcher:1,mg42:2});
+  assert.deepEqual(counts,{infantry:15,mortar:2,launcher:1,mg42:2});assert.equal(new Set(s.roster.map(a=>a.uniform)).size,3);assert.equal(new Set(s.roster.map(a=>a.rank)).size,5);assert.equal(new Set(s.roster.map(a=>a.helmet)).size,2);
   assert.ok(s.allSafe&&s.roster.every(a=>a.z<-35&&a.registered&&a.meshRole===a.role&&a.triangles<15000),JSON.stringify(s));
   await page.evaluate(()=>testGame.render());s=await inspect();assert.ok(s.calls<300&&s.triangles<1000000,JSON.stringify({calls:s.calls,triangles:s.triangles}));
   if(process.env.IRON_FRONT_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'squad-20.png')});
@@ -839,4 +857,4 @@ async function visuals(browser,url){const {page,errors}=await newGame(browser,ur
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn.png')});await page.evaluate(()=>testGame.view(0,0,.025,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-spawn-turned.png')});await page.evaluate(()=>testGame.view(0,-24,.52,0));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-crossroads.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.view(0,0,0,0));await page.waitForTimeout(300);await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'normandy-portrait.png')});}
   await page.evaluate(()=>testGame.selectQuality('performance'));v=await page.evaluate(()=>testGame.inspectVillage());assert.equal(v.shadows,false);await page.evaluate(()=>testGame.selectQuality('quality'));assert.equal((await page.evaluate(()=>testGame.inspectVillage())).shadows,true);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);console.log('PASS: scalable static shadows and no shader/page errors');
 }finally{await page.close();}}
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_GRAPHICS28_ONLY)await graphics28(browser,url);else if(process.env.IRON_FRONT_GRAPHICS_IMPORT_ONLY)await graphicsImport(browser,url);else if(process.env.IRON_FRONT_DESTRUCTION_ONLY)await campaignDestruction(browser,url);else if(process.env.IRON_FRONT_BATTLEFIELD_ONLY)await battlefieldSmokeLoot(browser,url);else if(process.env.IRON_FRONT_COVER_ONLY)await campaignCoverStances(browser,url);else if(process.env.IRON_FRONT_RIVER_ONLY)await riverTownMap(browser,url);else if(process.env.IRON_FRONT_MOTION_ONLY)await campaignEnemyMotion(browser,url);else if(process.env.IRON_FRONT_SQUAD_ONLY)await campaignSquad(browser,url);else if(process.env.IRON_FRONT_DISPLAY_ONLY)await landscapeDisplay(browser,url);else if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-zygote']});const url=`http://127.0.0.1:${server.address().port}${prefix}`;if(process.env.IRON_FRONT_UNIFORM29_ONLY)await uniform29(browser,url);else if(process.env.IRON_FRONT_GRAPHICS28_ONLY)await graphics28(browser,url);else if(process.env.IRON_FRONT_GRAPHICS_IMPORT_ONLY)await graphicsImport(browser,url);else if(process.env.IRON_FRONT_DESTRUCTION_ONLY)await campaignDestruction(browser,url);else if(process.env.IRON_FRONT_BATTLEFIELD_ONLY)await battlefieldSmokeLoot(browser,url);else if(process.env.IRON_FRONT_COVER_ONLY)await campaignCoverStances(browser,url);else if(process.env.IRON_FRONT_RIVER_ONLY)await riverTownMap(browser,url);else if(process.env.IRON_FRONT_MOTION_ONLY)await campaignEnemyMotion(browser,url);else if(process.env.IRON_FRONT_SQUAD_ONLY)await campaignSquad(browser,url);else if(process.env.IRON_FRONT_DISPLAY_ONLY)await landscapeDisplay(browser,url);else if(process.env.IRON_FRONT_ENEMY_ONLY)await campaignEnemyGraphics(browser,url);else if(process.env.IRON_FRONT_WEAPON_ONLY)await campaignWeapons(browser,url);else if(process.env.IRON_FRONT_NORMANDY_GATE){await campaignWeapons(browser,url);await campaignCombat(browser,url);await campaignPlay(browser,url);await gameplayControls(browser,url);await audioUnlock(browser,url);await firstPerson(browser,url)}else if(process.env.IRON_FRONT_COMBAT_ONLY)await campaignCombat(browser,url);else if(process.env.IRON_FRONT_CONTROLS_ONLY)await gameplayControls(browser,url);else if(process.env.IRON_FRONT_CAMPAIGN_ONLY)await campaignPlay(browser,url);else if(process.env.IRON_FRONT_AUDIO_ONLY)await audioUnlock(browser,url);else if(process.env.IRON_FRONT_VIEW_ONLY)await firstPerson(browser,url);else if(process.env.IRON_FRONT_VISUAL_ONLY)await visuals(browser,url);else if(process.env.IRON_FRONT_PERIOD_ONLY){await periodModels(browser,url);await periodFallback(browser,url)}else{if(!process.env.IRON_FRONT_MODEL_ONLY){await survival(browser,url);await periodModels(browser,url);await periodFallback(browser,url)}await models(browser,url);}}finally{if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

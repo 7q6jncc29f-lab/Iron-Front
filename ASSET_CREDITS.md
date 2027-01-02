@@ -111,3 +111,7 @@ Procedural geometry and shaders from the user-supplied Iron_Front_1D24_for_GPT.z
 ## Part 1D.28 — Infantry, armour and effects handover
 
 Original procedural material wear, geometry and effect additions from user-supplied Iron_Front_Everything_for_GPT.zip (Claude handover); no new external asset files.
+
+## Part 1D.29 — Normandy German uniform reference
+
+Original procedural meshes, cloth patterns and insignia for negative historical enemy depiction. Reference only (no reference photos or third-party artwork copied): Australian War Memorial M42 reversible smock REL/07687 (https://www.awm.gov.au/collection/C106357), M1942 helmet REL/14824 (https://www.awm.gov.au/collection/C108685), early SS tunic REL/21109 (https://collection.awm.gov.au/C110179); sleeve rank placement and chevron system informed by https://www.medalbook.com/europe/germany/third-reich-1933-1945/organizations-of-the-third-reich/s-s/waffen-s-s/insignia/uniform-insignia/sleeve-insignia/sleeve-rank-insignia-5/waffen-ss-unterscharf%C3%BChrer-sleeve-rank-insignia-16. Stylised approximation, not museum-grade reconstruction.

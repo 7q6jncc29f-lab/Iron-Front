@@ -9,9 +9,9 @@ import { primeAudio, fireSound, blastSound, defeatCry, getVolume, setVolume, ins
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d28';
-import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView, battleSmokeTexture } from './viewmodel.js?v=1d28';
-import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d28';
+import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d29';
+import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView, battleSmokeTexture } from './viewmodel.js?v=1d29';
+import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d29';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
 const isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
 const controlSettings=readControlSettings({getItem:k=>localStorage.getItem(k)});
@@ -32,7 +32,7 @@ function measureFrame(elapsed){if(!isTouch||!controlSettings.adaptive||elapsed<=
  if(next.ratio!==resolutionState.ratio)applyResolution(next.ratio);resolutionState=next;
 }
 
-import { THEATRES, WEAPONS } from './config.js?v=1d28';
+import { THEATRES, WEAPONS } from './config.js?v=1d29';
 // Imported third-party rig and animations, from a CC BY 4.0 credited source.
 // Source: https://github.com/cktang88/3d-fps - modified BAMEN soldier (see README).
 // The game remains playable with existing generated hitboxes when the model cannot download.
@@ -242,10 +242,10 @@ function makeWorld(){healthPacks=[];clearSquadHazards();clearFallen();clearBattl
  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(330,18,12),new THREE.MeshBasicMaterial({color:theme.sky,side:THREE.BackSide,fog:false}));worldRoot.add(skyDome);
 }
 function buildLegacySoldier(ally=false){let t=THEATRES[theatre],g=group(worldRoot),uniform=ally?t.ally:t.enemy,boots=0x35352f,skin=choose([0xc8a47e,0xa78569,0x9d785a]),gear=ally?0x5a5e42:0x444a38;const legL=group(g,-.2,.67,0),legR=group(g,.2,.67,0);box(legL,.29,.94,.34,0,-.3,0,uniform);box(legR,.29,.94,.34,0,-.3,0,uniform);box(legL,.32,.23,.52,0,-.73,.08,boots);box(legR,.32,.23,.52,0,-.73,.08,boots);let torso=box(g,.87,.92,.49,0,1.4,0,uniform);box(g,.83,.18,.53,0,1.03,0,gear);box(g,.5,.67,.15,.03,1.38,.29,gear);box(g,.16,.9,.12,-.3,1.4,-.32,0x9e906b);const head=orb(g,.285,0,2.065,.035,skin);head.scale.set(1,.99,.88);const helmet=orb(g,.345,0,2.27,-.005,ally?0x666d55:0x444d43);helmet.scale.set(1,.58,1.08);cyl(g,.35,.35,.07,0,2.17,.01,ally?0x666d55:0x444d43);const leftArm=group(g,-.57,1.77,0),rightArm=group(g,.56,1.77,0);box(leftArm,.26,.78,.32,0,-.31,.12,uniform,1.05);box(rightArm,.26,.77,.32,0,-.3,.12,uniform,.91);box(g,.13,.13,1.75,.24,1.45,.72,0x33302a,.13);box(g,.2,.2,.6,.24,1.45,1.38,0x4c4336,.13);box(g,.25,.38,.35,0,1.5,-.4,gear);const shadow=new THREE.Mesh(new THREE.CircleGeometry(.7,14),new THREE.MeshBasicMaterial({color:0x11140e,transparent:true,opacity:.2,depthWrite:false}));shadow.rotation.x=-PI/2;shadow.position.y=.03;g.add(shadow);return {mesh:g,legs:[legL,legR],head,helmet,ally,health:ally?150:100,maxHp:ally?150:100,attackCD:rand(.5,2),speed:rand(1.25,2.15),strafe:Math.random()<.5?-1:1,phase:rand(0,TAU),flash:0,lastHit:0,type:'soldier',dead:false}}
-function buildSoldier(ally=false,role='infantry'){
+function buildSoldier(ally=false,role='infantry',index=-1){
  if(theatre!=='normandy')return buildLegacySoldier(ally);
  try{
-  const model=createNormandyInfantry(ally,graphicsMode,activeMode==='campaign'&&!ally,role,activeMode==='campaign');worldRoot.add(model.mesh);
+  const model=createNormandyInfantry(ally,graphicsMode,activeMode==='campaign'&&!ally,role,activeMode==='campaign',index);worldRoot.add(model.mesh);
   // Identical health, speeds, attack timing and survival scoring to the legacy soldier.
   return {...model,normandySoldier:true,ally,health:ally?150:100,maxHp:ally?150:100,attackCD:rand(.5,2),speed:rand(1.25,2.15),strafe:Math.random()<.5?-1:1,phase:rand(0,TAU),flash:0,lastHit:0,type:'soldier',dead:false};
  }catch(error){
@@ -735,7 +735,7 @@ function spawnCampaignAt(ally,index){
  if(!point&&ally)point=safeNormandySpawn(5,16,.95);
  if(!point)return false;
  const role=ally?'infantry':squadRoster(campaign?.difficulty,campaign?.mission)[index]||'infantry';
- const a=buildSoldier(ally,role);a.role=role;
+ const a=buildSoldier(ally,role,index);a.role=role;
  if(ally)a.campaignGuard=true;
  else{a.squadIndex=index;a.attackCD=.8+(index%5)*.18;a.senseWait=(index%5)*.035;a.visionWait=(index%5)*.036;a.mesh.rotation.y=0;if(riverTown()){a.approachDelay=(index%6)*.21+Math.floor(index/6)*.31;a.approachPace=.88+(index%4)*.055;a.approachStop=13+(index%5)*.85;}}
  a.mesh.position.set(point.x,0,point.z);(ally?friends:enemies).push(a);

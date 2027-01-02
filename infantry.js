@@ -24,7 +24,7 @@ const specs=[
 const rest=specs.map(([name,parent,x,y,z],i)=>V(x,y,z));
 const jointWorld=rest.map((p,i)=>{const v=p.clone();let parent=specs[i][1];while(parent>=0){v.add(rest[parent]);parent=specs[parent][1]}return v});
 const cache=new Map();
-let sharedMaterials,ssMaterials,wornMaterials,wornSSMaterials,proxyMaterial,shadowMaterial,shadowGeometry;
+let sharedMaterials,ssMaterials,wornMaterials,wornSSMaterials,fieldMaterials,dotMaterials,proxyMaterial,shadowMaterial,shadowGeometry;
 
 // Fine local cloth grain: no remotely hosted images. Texture appears only on cloth.
 function materials(){
@@ -73,6 +73,34 @@ function wornCampaignMaterials(ss){
   result[2].roughness=.65;result[2].metalness=.18;
   if(ss)wornSSMaterials=result;else wornMaterials=result;return result;
 }
+// Visual-only 1944 roster variation. The rank does not alter combat statistics.
+export function normandyUniform(index=-1,role='infantry'){
+  if(index<0)return {cut:'spring-smock',rank:'Schütze',helmet:'covered'};
+  const slot=index%10,rank=index%15===0?'Scharführer':index%7===0?'Unterscharführer':index%5===0?'Rottenführer':index%3===0?'Sturmmann':'Schütze';
+  const cut=rank==='Scharführer'||slot===5||slot===7?'field-tunic':slot===2||slot===6||slot===9?'dot-tunic':'spring-smock';
+  return {cut,rank,helmet:cut!=='spring-smock'?'steel':'covered'};
+}
+function uniformMaterials(cut){
+  if(cut==='spring-smock')return wornCampaignMaterials(true);
+  if(cut==='field-tunic'){
+    if(!fieldMaterials){fieldMaterials=[...wornCampaignMaterials(true)];fieldMaterials[3]=fieldMaterials[0].clone();}
+    return fieldMaterials;
+  }
+  if(dotMaterials)return dotMaterials;
+  const size=256,data=new Uint8Array(size*size*4),inks=[[139,123,89],[92,77,55],[62,75,48],[155,148,108],[47,50,36]];
+  const h=(x,y,k)=>{let n=Math.imul(x+71*k,374761393)+Math.imul(y+13*k,668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295};
+  // Small overlapping dots on larger irregular colour islands, tiled without seams.
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const cx=Math.floor(x/32),cy=Math.floor(y/32),base=h(cx,cy,4),fx=x%32/32,fy=y%32/32;
+    const broad=base*.65+h((cx+1)%8,cy,4)*fx*.18+h(cx,(cy+1)%8,4)*fy*.17;
+    const xx=Math.floor(x/5),yy=Math.floor(y/5),d=h(xx,yy,8),r=Math.hypot(x%5-2.3,y%5-2.3);
+    const ink=inks[r<1.4+d*.8?Math.floor(h(xx,yy,3)*5):broad<.3?1:broad<.58?0:broad<.77?2:3],o=(y*size+x)*4,grain=(h(x,y,12)-.5)*10;
+    for(let k=0;k<3;k++)data[o+k]=clamp(ink[k]+grain,0,255);data[o+3]=255;
+  }
+  const map=new THREE.DataTexture(data,size,size);map.name='normandy:original-erbsenmuster-1944';map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
+  dotMaterials=[...wornCampaignMaterials(true)];dotMaterials[3]=new THREE.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:.0018,roughness:.98});
+  return dotMaterials;
+}
 function ringMesh(rings,segments,shape){
   // Each [y, radiusX, radiusZ, centerX, centerZ, wrinkle] ring is closed.
   // Deform the ring to make tailored silhouettes and folds, not simple cylinders.
@@ -95,9 +123,10 @@ function roundedBox(w,h,d,r=.03,segments=3){
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,-inner.x,inner.x),clamp(v.y,-inner.y,inner.y),clamp(v.z,-inner.z,inner.z));n.copy(v).sub(c).normalize().multiplyScalar(r);v.copy(c).add(n);p.setXYZ(i,v.x,v.y,v.z)}
   g.computeVertexNormals();return g;
 }
-function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
-  const key=(ss?'ss-m42:'+role:ally?'us':'german')+':'+quality+(worn?':field-worn':'');if(cache.has(key))return cache.get(key);
-  materials();const p=ss?{...palette.german,jacket:0xecebe2,pants:0x686d5f,helmet:0x4d5549,skin:0xb89983,web:0x35332b,leather:0x362e26,pouch:0x625d49,boot:0x3a332b,trim:0x53594a}:palette[ally?'us':'german'],segments=quality==='performance'?12:ss?28:20,faceSegments=quality==='performance'?14:ss?32:24;
+function buildGeometry(ally,quality,ss=false,role='infantry',worn=false,uniform=normandyUniform()){
+  const cut=ss?uniform.cut:'legacy',rank=ss?uniform.rank:null,smock=ss&&cut==='spring-smock',field=ss&&cut==='field-tunic',covered=ss&&uniform.helmet==='covered',nco=rank==='Unterscharführer'||rank==='Scharführer';
+  const key=(ss?'ss-m42:'+role+':'+cut+':'+rank+':'+uniform.helmet:ally?'us':'german')+':'+quality+(worn?':field-worn':'');if(cache.has(key))return cache.get(key);
+  materials();const p=ss?{...palette.german,jacket:field?0x747a65:0xecebe2,pants:field?0x666e61:0x686d5f,helmet:0x4d5549,skin:0xb89983,web:0x35332b,leather:0x362e26,pouch:0x625d49,boot:0x3a332b,trim:0x53594a}:palette[ally?'us':'german'],segments=quality==='performance'?12:ss?28:20,faceSegments=quality==='performance'?14:ss?32:24;
   const batches=ss?[[],[],[],[]]:[[],[],[]];const rot=Q(),s=V(1,1,1),m=new THREE.Matrix4(),dummy=new THREE.Euler(),colored=C(0xffffff);
   function add(g,category,color,bone,position,rotation=[0,0,0],scale=[1,1,1],blend=null){
     // Assign contiguous skeletal vertex groups; blend jacket and trouser seam vertices.
@@ -150,28 +179,33 @@ function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
     [ally?-.135:-.197,.17,.115,0,.003],[ally?-.122:-.184,.226,.147,0,.003,.012],[-.05,.236,.151,0,.002,.028],
     [.038,.222,.145,0,.005,.035],[.104,.215,.140,0,.006,.04],[.16,.239,.149,0,.006,.026],
     [.225,.265,.166,0,.008,.021],[.305,.284,.169,0,.003,.015],[.395,.279,.160,0,-.003,.030],
-    [.490,.268,.153,0,-.005,.022],[.554,.203,.128,0,-.004,.009],[.626,.101,.087,0,0],[.636,.003,.003]
+    [.490,.268,.153,0,-.005,.022],[.554,ss?.225:.203,.128,0,-.004,.009],[.626,ss?.114:.101,.087,0,0],[.636,.003,.003]
   ],p.jacket,0,{cat:ss?3:0,shape:ss?(v,a,j)=>{v.x*=j>5?.94:.97;v.z*=.97}:undefined,blend:{bone:1,weight:(x,y)=>clamp((y-1.10)/.31,0,1)}});
+  // Connect shoulder cloth to the torso rather than leaving a toy-like ball joint.
+  if(ss)for(const side of [-1,1]){
+    const bone=side<0?9:12;
+    add(new THREE.SphereGeometry(1,quality==='performance'?8:12,quality==='performance'?5:8),3,p.jacket,1,at(1,side*.215,.304,0),[0,0,side*.20],[.118,.087,.109],{bone,weight:(x,y)=>clamp((Math.abs(x)-.16)/.12,0,1)*.9});
+  }
   // Belt around the waist; individually rounded pockets, collar and central seam.
   shape([[.044,.225,.153], [.052,.232,.161],[.112,.232,.162],[.119,.225,.152]],p.leather,0,{cat:2});
   box(.082,.061,.02,.009,ally?0x8b825c:0x686a62,0,0,.082,.167,0,0,0,2);
-  if(!ss)box(.024,.323,.014,.005,p.trim,1,0,.046,.175,0,0,0,0);
-  if(!ss)for(let i=0;i<5;i++)ell(.012,.012,.007,ally?0x625a43:0x6e7063,1,.006,-.10+i*.070,.183,2);
+  if(!ss||!smock)box(.024,.323,.014,.005,p.trim,1,0,.046,.175,0,0,0,0);
+  if(!ss||!smock)for(let i=0;i<5;i++)ell(.012,.012,.007,ally?0x625a43:0x6e7063,1,.006,-.10+i*.070,.183,2);
   ell(ss?.063:.078,.066,ss?.064:.073,p.skin,2,0,-.032,0,1);
-  if(!ss)shape([[.297,.102,.092,0,.009],[.328,.097,.087,0,.007],[.352,.084,.075,0,.005]],p.collar,1);
-  if(ss){
+  if(!ss||!smock)shape([[.297,.102,.092,0,.009],[.328,.097,.087,0,.007],[.352,.084,.075,0,.005]],p.collar,1);
+  if(smock){
     box(.082,.152,.016,.008,0x45483b,1,0,.249,.157,-.11,0,0,0);
     shape([[.306,.081,.074,0,.006],[.328,.087,.079,0,.002],[.348,.075,.070,0,.001]],p.jacket,1,{cat:3});
 
     for(let j=0;j<4;j++){const y=.30-j*.025;for(const side of [-1,1])ell(.008,.008,.004,0x38352d,1,side*.032,y,.175,1);if(j<3){link([-.032,y,.181],[.032,y-.025,.181],.008,.008,0x8c7959,1);link([.032,y,.182],[-.032,y-.025,.182],.008,.008,0x8c7959,1)}}
   }
   for(const sign of [-1,1]){
-    if(!ss)box(.122,.065,.055,.014,p.collar,1,sign*.065,.307,.104,-.28,sign*.19,sign*.47);
-    box(.14,.022,.09,.006,ss?p.jacket:p.trim,1,sign*.19,.306,-.027,0,0,-sign*.16,ss?3:0);
+    if(!ss||!smock)box(.122,.065,.055,.014,p.collar,1,sign*.065,.307,.104,-.28,sign*.19,sign*.47);
+    if(!ss)box(.14,.022,.09,.006,p.trim,1,sign*.19,.306,-.027,0,0,-sign*.16,0);
     const px=sign*.135;
-    if(!ss)box(.145,.139,.034,.013,p.jacket,1,px,.105,.166,.04,0,sign*.025);
-    if(!ss)box(.153,.043,.041,.011,p.trim,1,px,.161,.172,.02,0,sign*.025);
-    if(!ss)ell(.008,.008,.005,p.leather,1,px,.146,.196,2);
+    if(!ss||!smock)box(.145,.139,.021,.006,p.jacket,1,px,.105,.161,.04,0,sign*.025,ss?3:0);
+    if(!ss||!smock)box(.153,.043,.026,.006,ss?p.jacket:p.trim,1,px,.161,.172,.02,0,sign*.025,ss?3:0);
+    if(!ss||!smock)ell(.008,.008,.005,p.leather,1,px,.146,.196,2);
     if(!ally){
       box(.166,.137,.035,.012,p.jacket,0,sign*.132,-.051,.145,0,0,sign*.04,ss?3:0);
       box(.172,.044,.039,.01,ss?p.jacket:p.trim,0,sign*.132,.009,.151,0,0,sign*.04,ss?3:0);
@@ -179,10 +213,58 @@ function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
     // Period-style canvas/leather suspenders and pouches, no modern plate carrier.
     link([sign*.105,-.145,.164],[sign*.21,.314,.064],.035,.014,p.web,1,0);
     link([sign*.14,-.157,-.147],[sign*.21,.313,-.073],.035,.014,p.web,1,0);
-    box(.102,.116,.079,.012,p.pouch,0,sign*.132,.063,.19);
-    box(.109,.043,.087,.009,p.web,0,sign*.132,.103,.194);
-    if(!ally)box(.070,.123,.072,.009,p.pouch,0,sign*.202,.055,.149,0,sign*.27,0);
-    if(ss){for(let j=0;j<3;j++){const x=sign*(.075+j*.046);box(.043,.101,.062,.006,0x423a2f,0,x,.063,.224,0,sign*.12,0,1);box(.039,.037,.066,.005,0x54483a,0,x,.105,.225,0,sign*.12,0,1);ell(.006,.006,.004,0x8b8068,0,x,.094,.26,2)}}
+    if(!ss)box(.102,.116,.079,.012,p.pouch,0,sign*.132,.063,.19);
+    if(!ss)box(.109,.043,.087,.009,p.web,0,sign*.132,.103,.194);
+    if(!ally&&!ss)box(.070,.123,.072,.009,p.pouch,0,sign*.202,.055,.149,0,sign*.27,0);
+    if(ss){for(let j=0;j<3;j++){const x=sign*(.075+j*.046);box(.043,.101,.062,.006,0x292824,0,x,.063,.205,0,sign*.12,0,1);box(.039,.037,.066,.005,0x38332c,0,x,.105,.207,0,sign*.12,0,1);ell(.006,.006,.004,0x8b8068,0,x,.094,.24,2)}}
+  }
+  if(ss){
+    const plain=(w,h,d,color,bone,x,y,z,rx=0,ry=0,rz=0,cat=2)=>add(new THREE.BoxGeometry(w,h,d),cat,color,bone,at(bone,x,y,z),[rx,ry,rz]);
+    const silver=0xa4a49a,black=0x292b28;
+    if(smock){
+      // Elastic waist and fabric foliage loops, rather than shoulder boards.
+      shape([[.036,.227,.153],[.049,.231,.156],[.063,.229,.154]],p.jacket,0,{cat:3,segments});
+      for(const side of [-1,1]){
+        plain(.10,.017,.025,p.jacket,1,side*.19,.305,-.035,0,0,-side*.12,3);
+        plain(.088,.018,.014,p.jacket,1,side*.19,.19,-.151,0,0,-side*.12,3);
+        plain(.085,.017,.009,p.jacket,side<0?9:12,0,-.086,-.089,0,0,0,3);
+      }
+    }else{
+      // Sewn shoulder boards on wool/1944 dot tunic, white infantry piping.
+      for(const side of [-1,1]){
+        plain(.119,.012,.064,0x999b8b,1,side*.197,.314,-.02,0,0,-side*.16);
+        plain(.105,.016,.052,0x343a32,1,side*.197,.321,-.02,0,0,-side*.16);
+        if(nco){plain(.087,.006,.008,silver,1,side*.197,.331,-.043);plain(.087,.006,.008,silver,1,side*.197,.331,.002);}
+      }
+    }
+    if(field){
+      // Wool tunic collar tabs: right-side historical unit insignia and left rank.
+      // Enemy depiction only. No selectable emblem, banner or reward.
+      for(const side of [-1,1])plain(.058,.039,.005,black,1,side*.069,.314,.137,-.24,side*.18,side*.42);
+      // Tiny woven runic unit mark on the wearer's right collar.
+      for(const dx of [-.009,.009]){
+        plain(.004,.018,.003,silver,1,.069+dx,.323,.144,-.24,.18,.35);
+        plain(.004,.016,.003,silver,1,.069+dx-.005,.310,.146,-.24,.18,-.65);
+      }
+      // Schütze/Sturmmann/Rottenführer have plain collar rank tabs; NCO pip and braid.
+      if(nco){plain(.010,.010,.004,silver,1,-.069,.314,.146,0,0,.785);
+        if(rank==='Scharführer')plain(.039,.005,.004,silver,1,-.069,.299,.146,0,0,-.42);}
+    }
+    const chevrons=rank==='Rottenführer'?2:rank==='Sturmmann'?1:0;
+    // Rank markings follow the left sleeve bone, with low-poly raised stitch geometry.
+    if(chevrons||nco&&!field){
+      const baseY=-.125,angle=-.85,outer=-.073,front=.071;
+      plain(.076,chevrons===2?.073:.057,.006,black,9,outer,baseY,front,0,angle,0);
+      const mark=(x,y,w,h,rz,color)=>plain(w,h,.004,color,9,outer+Math.cos(angle)*x-.004,y,front-Math.sin(angle)*x+.004,0,angle,rz);
+      if(chevrons){for(let j=0;j<chevrons;j++){mark(-.015,baseY+.012-j*.021,.032,.006,-.52,silver);mark(.015,baseY+.012-j*.021,.032,.006,.52,silver);}}
+      else {for(let j=0;j<(rank==='Scharführer'?2:1);j++)mark(0,baseY+.012-j*.016,.058,.008,0,0x78855e);}
+    }
+    // Canteen strap, bread-bag buckle and dark leather support over the back.
+    plain(.035,.025,.012,0x848374,0,-.077,.09,-.269);
+    plain(.027,.032,.011,0x8b8976,1,.10,.09,-.272);
+    const back=V(0,-.125,-.153);
+    link([-.15,.205,-.145],back.toArray(),.022,.009,0x34312a,1,2);
+    link([.15,.205,-.145],back.toArray(),.022,.009,0x34312a,1,2);
   }
   // Haversack, rolled blanket, canteen/bread bag.
   if(ally){
@@ -218,7 +300,7 @@ function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
   }
   // Sleeves, elbows, closed cuff; small hands with a thumb silhouette.
   for(const [i,sign] of [[9,-1],[12,1]]){
-    shape([[-.293,.068,.068,0,0,.025],[-.232,.078,.078,0,-.003,.063],[-.17,.088,.084,0,-.002,.062],[-.08,.098,.094,0,0,.027],[.03,.095,.096],[.075,.049,.053]],p.jacket,i,{cat:ss?3:0,blend:jointBlend(i,i+1,jointWorld[i+1].y,true)});
+    shape([[-.293,.068,.068,0,0,.025],[-.232,.078,.078,0,-.003,.063],[-.17,.088,.084,0,-.002,.062],[-.08,.098,.094,0,0,.027],[.03,.095,.096],[.075,.049,.053]],p.jacket,i,{cat:ss?3:0,shape:ss?v=>{v.x*=.90;v.z*=.94}:undefined,blend:jointBlend(i,i+1,jointWorld[i+1].y,true)});
     shape([[-.275,.051,.055,0,0,.01],[-.242,.058,.060,0,0,.056],[-.17,.066,.067,0,-.004,.074],[-.095,.070,.070,0,-.009,.055],[.02,.070,.070]],p.jacket,i+1,{cat:ss?3:0,blend:jointBlend(i+1,i,jointWorld[i+1].y,false)});
     shape([[-.277,.054,.057],[-.243,.060,.062],[-.228,.057,.060]],ss?p.jacket:p.trim,i+1,{cat:ss?3:0});
     ell(ss?.041:.048,ss?.060:.067,ss?.034:.040,p.skin,i+2,0,-.032,0,1);
@@ -262,12 +344,16 @@ function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
   ];
   const helmetProfile=(v,a,j)=>{if(!ally&&j<3){const f=Math.sin(a);v.y+=(ss?.038:.064)*Math.max(0,f)-.018*Math.max(0,-f)}if(ally&&j<2)v.y+=.011*Math.sin(a)};
   shape(helmetRings,p.helmet,2,{cat:2,shape:helmetProfile,segments:faceSegments});
-  if(ss){
+  if(covered){
     const cover=helmetRings.slice(1).map(([y,rx,rz,x,z])=>[y+.003,rx+.003,rz+.003,x,z,.012]);
     shape(cover,p.jacket,2,{cat:3,shape:(v,a,j)=>helmetProfile(v,a,j+1),segments:faceSegments});
     for(const sign of [-1,1])for(let j=0;j<3;j++){const y=.18+j*.041;box(.022,.027,.007,.003,p.jacket,2,sign*(.151-j*.018),y,-.024,.1,sign*1.52,0,3);}
   }
   shape(helmetRings.slice(0,2).map(([y,rx,rz,x,z])=>[y+.001,rx+.002,rz+.002,x,z]),ally?0x595c44:0x343e39,2,{cat:2,shape:helmetProfile,segments:faceSegments});
+  if(ss&&!covered)for(const side of [-1,1]){
+    ell(.006,.009,.009,0x303832,2,side*.132,.219,-.020,2);
+    ell(.006,.004,.004,0x1d2520,2,side*.137,.219,-.020,2);
+  }
   if(worn&&ally&&quality!=='performance'){
     const pts=helmetRings.slice(2,7).map(([y,rx,rz,cx=0,cz=0])=>Array.from({length:10},(_,k)=>{const a=k*TAU/10;return [cx+Math.cos(a)*(rx+.002),y+.002,cz+Math.sin(a)*(rz+.002)]}));
     // Thin mesh segments conform to the existing dome, batched into its metal group.
@@ -304,7 +390,7 @@ function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
   const parts=batches.map(b=>{const joined=mergeGeometries(b,false);for(const g of b)g.dispose();return joined});
   const geometry=mergeGeometries(parts,true);for(const g of parts)g.dispose();
   geometry.computeBoundingSphere();geometry.computeBoundingBox();
-  const asset={geometry,triangles:geometry.index.count/3,faction:ss?'Waffen SS M42-inspired':ally?'US-style':'German-style',groups:geometry.groups.length,uniform:ss?'spring-smock':'legacy',role:ss?role:'infantry'};
+  const asset={geometry,triangles:geometry.index.count/3,faction:ss?'Waffen SS M42-inspired':ally?'US-style':'German-style',groups:geometry.groups.length,uniform:cut,rank,helmet:ss?uniform.helmet:null,role:ss?role:'infantry'};
   cache.set(key,asset);return asset;
 }
 function makeSkeleton(){
@@ -463,9 +549,9 @@ export function poseCampaignInfantryFall(actor,time,side){
  for(const [i,rot] of Object.entries(targets))b[i].quaternion.copy(start.quats[i]).slerp(Q().setFromEuler(new THREE.Euler(...rot)),bend);
  actor.mesh.rotation.z=side*1.48*roll;actor.mesh.position.y=.29*roll;actor.mesh.updateMatrixWorld(true);return true;
 }
-export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false,role='infantry',worn=campaignEnemy){
-  const ss=!ally&&campaignEnemy,asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss,role,worn),bones=makeSkeleton();
-  const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,worn?wornCampaignMaterials(ss):ss?campaignMaterials():materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
+export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false,role='infantry',worn=campaignEnemy,index=-1){
+  const ss=!ally&&campaignEnemy,uniform=normandyUniform(index,role),asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss,role,worn,uniform),bones=makeSkeleton();
+  const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,ss?uniformMaterials(uniform.cut):worn?wornCampaignMaterials(false):materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
   body.frustumCulled=false;body.add(bones[0]);root.add(body);root.updateMatrixWorld(true);body.bind(new THREE.Skeleton(bones));
   const proxy=(bone,w,h,d,x,y,z,name,round=false)=>{
     const geometry=round?new THREE.SphereGeometry(1,12,8):new THREE.BoxGeometry(w,h,d);

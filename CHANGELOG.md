@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.29 period German infantry uniforms
+- Normandy Campaign only: separate M42-style smock, field-grey tunic and 1944 dot-pattern tunic; cosmetic rank assignment, collar tabs, sleeve chevrons/bars, shoulder boards, covered/bare M42-inspired helmets, improved shoulder joins and period field equipment. All meshes remain weighted to the existing skeleton; existing combat values, weapon roles and saves unchanged.
+
 ## 2027-01-02 — Part 1D.28 soldiers, armour and combat-effects handover
 - Merged newer 1D.28 user-supplied Claude changes onto tested 1D.24. Campaign-only field wear, cloth grain, helmet netting and restrained bump; instanced tank treads and batched decorative armour; bounded impact streaks, muzzle flashes, debris, dust rings, embers and fading ground scorch marks. Cosmetic-only meshes excluded from hit registration and cleaned up on restart. Existing campaign save keys, collision, terrain and mission rules retained.
 
