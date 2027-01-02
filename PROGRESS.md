@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.24 — Normandy campaign environment graphics handover (tested and deployed)
+**Current subtask:** 1D.28 — Normandy infantry, armour and combat effects (tested and deployed)
 
-**Status:** Imported and corrected the 1D.24 graphics handover; both Normandy missions and all three graphics modes have been rendered in Chromium. Existing gameplay and saves preserved; physical iPhone acceptance still pending.
+**Status:** Merged the 1D.28 handover into tested 1D.24. Both Normandy missions, three graphics modes and new combat-effect regression passed; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -246,3 +246,10 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - 15/15 unit tests; syntax and diff checks passed. Chromium rendered both Normandy missions in Performance, Balanced and Quality without shader/page errors. River Town Standard 30 infantry and 2 tanks, 285 draw calls / 843443 triangles in Performance test view; bridge routes, squad separation, raycast eliminations, persistent victory and Recruit/Veteran rosters passed. Crossroads complete campaign and Survival restart passed. Destruction regression: 90 houses, local grenade/shell/launcher damage and enterable breaches, tank destruction, first aid, melee and bayonet passed. Physical iPhone FPS still unverified; Balanced/Quality have higher render cost.
 - Hosted source `dcb2cf3f39ed86bb3c4dfd137830c0325c1df811`; deployment `appgdep_6b3934bdc8cc81918dad7aa6b4a48a60` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and the asset tree matched the tested GitHub checkpoint; owner-private audience and same origin preserved. Previous source `023cd8a7d45b445e9911301bfe54773b0e8a597e` is available for rollback.
 - Production main and non-Normandy campaign content untouched. Next: test on physical iPhone, then refine road surfaces and building destruction visuals.
+
+## Part 1D.28 — Infantry, armour and combat effects
+- Tested code `4b76f6c4ef7f4a327828ebb5507af5f508ee0132`; rollback branch `backup/pre-1d28-e559b03` preserves the 1D.24 progress checkpoint.
+- User-provided `Iron_Front_Everything_for_GPT.zip` contained 1D.28 graphics changes on older 1D.21 base. Merged only newer infantry, tank and combat effects, retaining the tested 1D.24 environment and existing assets. Restrained cloth bump, field wear, lightweight helmet netting, 136 instanced track links per active tank, batched cosmetic details excluded from hit registration, distant muzzle flashes and capped streaks/debris/embers/dust/scorch marks. Normandy Campaign only; no save schema changes. Marked disposable geometry cleaned up on mission restart.
+- 15/15 unit checks; syntax and diff passed. Enemy graphics browser regression passed balanced and performance, grounded skin and hit proxies. New 1D.28 browser regression passed in Performance, Balanced and Quality: 2 active tanks with 136 treads each, visual-only mesh registration, worn material, all seven effect types, 170-effect and 10-scorch caps, expiration/restart cleanup without shader or page errors. Standard River Town 30 enemies and 2 tanks, 283 calls / 846659 triangles in Performance test scene; 30 eliminations, passing bridge, mission records and Recruit/Veteran roster. Crossroads campaign, Survival restart, 90 houses and localized damage, bazooka tank destruction and first aid, grenade smoke, resupply and restart tests passed.
+- Hosted source `71a3107939f7b6db599193d623a5102484cbe837`; deployment `appgdep_6b3937af6ddc81918b1930645b8c185f` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and full asset tree byte-identical to tested source; owner-private origin preserved. Previous Site source `dcb2cf3f39ed86bb3c4dfd137830c0325c1df811` available for rollback. Main verified unchanged at start; not modified.
+- Physical iPhone frame rate untested. Next: higher fidelity faces, hands, vehicle silhouettes, building details, plus real-device acceptance.
