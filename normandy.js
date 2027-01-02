@@ -97,7 +97,7 @@ function rangeIntersects(g,start,count,lo,hi){
  for(let i=start;i<start+count;i++){const v=[a.getX(i),a.getY(i),a.getZ(i)];for(let j=0;j<3;j++){min[j]=Math.min(min[j],v[j]);max[j]=Math.max(max[j],v[j])}}
  return min.every((v,i)=>v<=hi[i]&&max[i]>=lo[i]);
 }
-export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
+export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads',campaignVisuals=false){
   const river=layout==='river-town';
   root.userData.map=river?'normandy-river-town-1D13':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
@@ -146,6 +146,25 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         diffuseColor.rgb*= (.81+tone*.25+rim)*(1.-seam);
       `);
     };mats.roof.customProgramCacheKey=()=> 'river-slate-courses-1d18';
+  }
+
+  if(campaignVisuals){
+  // 1D.22: worn ground. World-space dirt, damp patches, cracks and wheel wear.
+  for(const [key,rut] of [['cobble',1],['verge',0],['grass',0]]){const m=mats[key];m.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec3 gP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngP=(modelMatrix*vec4(position,1.)).xyz;');
+    sh.fragmentShader=`varying vec3 gP;
+      float gh(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5453);}
+      float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+1.),f.x),f.y);}
+    `+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 p=gP.xz;float big=gn(p*.17)*.65+gn(p*.71)*.35;
+      float dirt=smoothstep(.46,.72,big+.12*gn(p*5.));
+      diffuseColor.rgb=mix(diffuseColor.rgb*(.82+.3*gn(p*.45)),vec3(.16,.125,.08),dirt*.62);
+      float crack=1.-smoothstep(.006,.02,abs(gn(p*1.3+gn(p*4.)*.35)-.5));
+      diffuseColor.rgb*=1.-crack*smoothstep(.5,.75,gn(p*.3+7.))*.5;
+      float rut=(1.-smoothstep(.12,.42,abs(abs(gP.x+gn(p*.2)*.5-.25)-1.15)))*${rut}.;
+      diffuseColor.rgb*=1.-rut*(.18+.2*gn(p*2.));`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.38,smoothstep(.66,.8,gn(gP.xz*.33+3.)));`);
+  };m.customProgramCacheKey=()=>'ground-1d22-'+key;}
   }
   const q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),s=new THREE.Vector3(),matrix=new THREE.Matrix4(),local=new THREE.Matrix4(),parent=new THREE.Matrix4();
   function append(geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,base=null){e.set(rx,ry,rz);q.setFromEuler(e);local.compose(v.set(x,y,z),q,s.set(sx,sy,sz));if(base)matrix.multiplyMatrices(base,local);else matrix.copy(local);geo.applyMatrix4(matrix);if(geo.index){const non=geo.toNonIndexed();geo.dispose();geo=non}if(activeDamage)geo.userData={...geo.userData,damageId:activeDamage.id};const bucket=batches.get(mat)||[];bucket.push(geo);batches.set(mat,bucket);}
@@ -421,6 +440,11 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     // Broken coping stones and a snapped length of railing at the exposed lip.
     for(const [x,z] of [[3.5,-29.05],[3.45,-20.94],[1.28,-25.85],[1.24,-23.8]])box(mats.lightStone,.45,.17,.35,x,.02,z,0,null,.22,.14);
+    // 1D.23: torn core, bent reinforcement and snapped parapet along the break.
+    for(let z=-29;z<-21;z+=.36){const x=bridgeRight(z),s2=bridgeRand(.09,.24);
+      append(new THREE.DodecahedronGeometry(1,0),mats.rubble,x-.05,bridgeRand(-.55,-.2),z,bridgeRand(-1,1),bridgeRand(-3,3),0,s2,s2*1.5,s2);
+      if(bridgeRand(0,1)<.45)box(mats.iron,bridgeRand(.5,1.3),.035,.035,x+.35,bridgeRand(-.75,-.2),z,bridgeRand(-.9,.1),null,bridgeRand(-.5,.5));}
+    for(const z of [-29.3,-20.9])for(let j=0;j<4;j++)box(mats.stone,.5,.24,.42,bridgeRight(z)-.3+j*.1,.12+j*.01,z+bridgeRand(-.5,.5),bridgeRand(-.2,.2),null,bridgeRand(-1,1));
     root.userData.bridgeDamage={collapsed:true,side:'east',gapSegments,minimumDeck:6.12,remainingLane:5.32,edge:bridgeEdge,fragments:50};
     // Period road: weathered grey bound gravel/tar, crowned carriageway,
     // dressed kerbs, stone gutters and separate footpaths. No modern markings.
@@ -900,6 +924,24 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       const ruined=i%4===1||i%4===2||i===10||i===13;const record={id:i,x,z,hx,hz,w,d,rot,h,ruined,solid:!ruined,health:100,collapsed:false,ranges:[],blockers:[],obstacles:[],breaches:[],scars:[],wallHits:{},patches:[]};damageBuildings.push(record);activeDamage=record;
       const b0=blockers.length,o0=obstacles.length;
       if(i>=30)outerHouse(...town[i],ruined);else if(ruined)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);
+      if(ruined){ // 1D.23: gutted interiors. Visual only, no colliders.
+        const r=seeded(700+i),R=(a,b)=>a+(b-a)*r(),g=baseAt(x,z,rot),floor=Math.min(3.05,h*.55);
+        for(const side of [-1,1]){
+          // Snapped joists and floorboards still bedded in the side walls.
+          for(let j=0;j<7;j++){const len=R(.5,w*.34),jz=-d/2+.6+j*(d-1.2)/6,tilt=R(.04,.3);
+            box(mats.wood,len,.13,.15,side*(w/2-.35-len/2),floor-Math.sin(tilt)*len/2,jz,side*tilt,g);
+            if(j<4)box(timberFinish,len*R(.45,.8),.05,(d-1.2)/7,side*(w/2-.35-len*.3),floor+.1-Math.sin(tilt)*len*.3,jz+.2,side*tilt,g);}
+          // Ragged masonry crown along the wall heads.
+          for(let j=0;j<9;j++)box(mats.stone,R(.25,.55),R(.12,.34),R(.3,.62),side*(w/2-.22),R(floor+.1,floor+.55),-d/2+.4+j*(d-.8)/8,R(-.25,.25),g,R(-.3,.3));
+        }
+        // Charred rafters fallen from the back wall into the room.
+        for(let j=0;j<4;j++)box(mats.dark,.15,.17,R(2.4,Math.max(2.5,d*.6)),R(-w*.35,w*.35),R(2.5,floor+.4),-d/2+R(1.1,1.9),R(-.2,.2),g,R(-.35,.35),R(.35,.75));
+        // Low rubble spills against each outside wall, under step height.
+        for(let j=0,n=quality==='performance'?16:quality==='quality'?56:32;j<n;j++){const side=j%4,t=R(-.5,.5),out=R(0,1)**2*1.15,sz=R(.05,.2)*(1.25-out*.6);
+          const px=side<2?(side?1:-1)*(w/2+out):t*w,pz=side<2?t*d:(side===2?1:-1)*(d/2+out);
+          append(new THREE.DodecahedronGeometry(1,0),j%5?mats.rubble:mats.stone,px,sz*.5,pz,R(-1,1),R(-3,3),R(-1,1),sz*1.4,sz*.7,sz,g);}
+        for(let j=0;j<5;j++)box(mats.wood,R(1,2.2),.09,.14,(j%2?1:-1)*(w/2+R(.2,.8)),R(.15,.4),R(-d*.4,d*.4),R(-.22,.22),g,R(-1.4,1.4));
+      }
       record.blockers=blockers.slice(b0);record.obstacles=obstacles.slice(o0);activeDamage=null;
     }
     // Local breach damage: keep every unaffected wall, upper floor and roof.
@@ -1143,8 +1185,43 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.
   for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);if(combined&&river){let offset=0;for(const g of geos){const count=g.attributes.position.count,id=g.userData.damageId;if(id!==undefined)damageBuildings[id].ranges.push({geometry:combined,start:offset,count,mat});offset+=count;}}for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
+  if(campaignVisuals){
+  // Loose broken masonry (visual only, no collision, no bullet hits).
+  {const count=quality==='performance'?160:quality==='quality'?750:420,r=seeded(1944),
+    chips=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),solidMat(0xffffff,.97),count),o=new THREE.Object3D(),c=new THREE.Color();let n=0;
+   for(let i=0;i<count*2&&n<count;i++){const cx=(r()-.5)*64,cz=28-r()*95;if(river&&ditchAt(cx,cz))continue;
+    // Denser along gutters, sparse on the carriageway.
+    const x=r()<.6?Math.sign(cx||1)*(3.2+r()*r()*2.2):cx,size=.025+r()*r()*r()*.17;if(normandyBlocked(obstacles,x,cz,.12)||(river&&(cz>-33&&cz<-17||ditchAt(x,cz))))continue;
+    o.position.set(x,.03+size*.25,cz);o.rotation.set(r()*3,r()*3,r()*3);o.scale.set(size*(1+r()),size*.55,size);o.updateMatrix();
+    chips.setMatrixAt(n,o.matrix);chips.setColorAt(n,c.setHex([0x8d8779,0x776f62,0x8f5a43,0xa49b88,0x55524b][r()*5|0]));n++;}
+   chips.count=n;chips.receiveShadow=true;chips.raycast=()=>{};root.add(chips);}
+  // Broken overcast sky that meets the fog colour at the horizon.
+  {const sky=new THREE.Mesh(new THREE.SphereGeometry(140,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+    vertexShader:'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}',
+    fragmentShader:`varying vec3 d;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+      void main(){vec3 v=normalize(d);vec2 p=v.xz/(max(0.,v.y)+.22)*1.6;float c=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;
+      vec3 col=mix(vec3(.36,.47,.6),vec3(.72,.7,.66),smoothstep(.42,.72,c));
+      col=mix(vec3(.52,.51,.46),col,smoothstep(0.,.28,v.y));gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+      }`}));sky.frustumCulled=false;sky.renderOrder=-10;sky.name='Normandy atmospheric sky';sky.raycast=()=>{};root.add(sky);}
+  // 1D.24: grass tufts along the verges (visual only).
+  {const count=quality==='performance'?120:quality==='quality'?680:350,r=seeded(606),blade=new THREE.ConeGeometry(.018,1,3);blade.translate(0,.5,0);
+   const grassI=new THREE.InstancedMesh(blade,solidMat(0xffffff,1),count*5),o=new THREE.Object3D(),c=new THREE.Color();let n=0;
+   for(let i=0;i<count;i++){const x=(r()<.5?-1:1)*(5.2+r()*r()*9),z=28-r()*95;if(normandyBlocked(obstacles,x,z,.12)||(river?(z>-33&&z<-17||ditchAt(x,z)||[-11,-39,-65,18].some(k=>Math.abs(z-k)<4.25)):Math.abs(z+21)<4.8))continue;const col=[0x66723f,0x7b7a48,0x8c7f52,0x535f35][r()*4|0],h=.1+r()*r()*.28;
+    for(let j=0;j<5;j++){o.position.set(x+(r()-.5)*.18,.02,z+(r()-.5)*.18);o.rotation.set((r()-.5)*.8,r()*6,(r()-.5)*.8);o.scale.set(1,h*(.6+r()*.6),1);o.updateMatrix();grassI.setMatrixAt(n,o.matrix);grassI.setColorAt(n++,c.setHex(col));}}
+   grassI.count=n;grassI.raycast=()=>{};root.add(grassI);}
+  // Slow smoke columns beyond the town.
+  {const time={value:0},geo=new THREE.PlaneGeometry(1,1);
+   const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time},
+    vertexShader:'uniform float time;varying vec2 u;varying float a,k;void main(){u=uv;vec3 c=(modelMatrix*vec4(0,0,0,1)).xyz;k=fract(time*.018+position.z);float seed=modelMatrix[0][0];c.y+=k*30.;c.x+=k*k*11.+sin(k*9.+c.z)*1.2;float size=3.+k*11.;vec4 mv=viewMatrix*vec4(c,1.);mv.xy+=position.xy*size;a=smoothstep(0.,.12,k)*(1.-k);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'varying vec2 u;varying float a,k;void main(){vec2 p=u-.5;float r=length(p)+.06*sin(atan(p.y,p.x)*5.+k*20.);float f=1.-smoothstep(.15,.5,r);gl_FragColor=vec4(mix(vec3(.035,.032,.03),vec3(.22,.21,.2),k),f*a*.55);\n#include <colorspace_fragment>\n}'});
+   for(const [x,z] of [[-52,-78],[46,-96],[58,-14]])for(let i=0,n=quality==='performance'?5:quality==='quality'?10:7;i<n;i++){const g=geo.clone();g.translate(0,0,i/n);const puff=new THREE.Mesh(g,mat);puff.position.set(x,2,z);puff.frustumCulled=false;puff.raycast=()=>{};
+    puff.onBeforeRender=()=>{time.value=performance.now()/1000;};root.add(puff);}geo.dispose();}
+  }else{
   // Atmospheric gradient and soft layered cloud fields, no external sky requests.
   const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(river?0x788b96:0x628bae)},horizon:{value:new THREE.Color(river?0xc6c9c5:0xd6dbd3)},cloud:{value:new THREE.Color(river?0xaaaeb0:0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
+  }
   root.userData.layout={buildings,hedgerowInstances:leafInstances.length,colliders:blockers.length,spawn:{x:0,z:0},roads:river?'river-town':'crossroads'};
   return ground;
 }

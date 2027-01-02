@@ -103,3 +103,7 @@ All new window, timber, roof, road and masonry details are original procedural a
 ## Part 1D.21 — Outer districts, localized breaches, launcher and first aid
 
 New building geometry, debris, breach clipping, medical pouch props and launcher viewmodel are original procedural assets. Existing CC0 material maps and original explosion audio reused; no new third-party assets.
+
+## Part 1D.24 — Environment graphics handover
+
+Procedural geometry and shaders from the user-supplied Iron_Front_1D24_for_GPT.zip (Claude handover). Existing textures and all other asset files match 1D.21 byte-for-byte; no new third-party downloads or assets.

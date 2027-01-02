@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.24 Normandy environment graphics import
+- Integrated the user-provided Claude ZIP based on 1D.21: worn terrain shading, rubble and verge tufts, layered sky and distant smoke; exposed bridge reinforcement and ruined building joists and masonry. Restricted to the Normandy campaign, removed duplicate sky, scaled decorations by graphics quality and excluded river gaps and blocked terrain. Existing assets, saves, gameplay and production main untouched.
+
 ## 2027-01-02 — Part 1D.21 expanded town, localized destruction, bazooka and first aid
 - River Town only: 90 house footprints, six outer blocks, connecting carriageways and damaged architecture, original procedural debris. Local wall damage replaces whole-house removal; grenades scar then breach after repeated local impacts, shells/launcher can breach immediately. Clipped geometry and synchronized movement/projectile collision, preserved upper structure. Free M1 Bazooka with projectile collision and tank damage, and 18 randomly placed collectable first-aid packs. No save schema changes; other missions retain the original arsenal.
 
