@@ -416,8 +416,8 @@ async function campaignCoverStances(browser,url){
  const force=()=>page.evaluate(()=>testGame.forcedCoverShot());
  const fixture=(ex,ez,px,pz)=>page.evaluate(([a,b,c,d])=>testGame.coverFixture(a,b,c,d),[ex,ez,px,pz]);
  try{
-  assert.match(await page.title(),/Iron Front 1D.10/);
-  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.10');
+  assert.match(await page.title(),/Iron Front 1D.11/);
+  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.11');
   await page.locator('#deploy').click();assert.equal((await inspect()).terrainMeshes,3);
   await page.evaluate(()=>testGame.missionPosition(-17.8,5.1));await page.keyboard.down('w');await step(page,.80);await page.keyboard.up('w');
   let s=await inspect();assert.ok(s.ditch&&s.ground<-.95&&s.cameraY<.85&&s.npcBlocked,JSON.stringify(s));
