@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.14 battlefield smoke and resupply
+- Normandy Campaign muzzle and grenade smoke now use original soft irregular expanding sprites, with drift, capped pools, ambient wreck/ruin plumes, pause-safe lifetimes and event cleanup. Walk close to a fallen enemy to collect equipped-weapon reserve ammunition and one grenade, independently once per body and subject to carry caps. No change to save keys, other theatres or Survival.
+
 ## 2027-01-02 — Part 1D.13 Damaged bridge and enemy approach
 - River Town east bridge deck partially removed, with the road clipped to a jagged fracture edge, broken masonry parapet, submerged/slanted fragments and remaining continuous crossing. Missing surface is excluded from player/NPC movement; no invisible projectile wall. River Town NPC approach uses staggered movement starts, variable walk rates, smooth personal-space steering and distance variation to avoid crowd overlap. Mission balance, roster and save schema otherwise retained.
 

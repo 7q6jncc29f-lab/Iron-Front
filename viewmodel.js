@@ -36,6 +36,19 @@ function effectTexture(smoke){
  }
  const t=new THREE.DataTexture(data,size,size);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
 }
+let battleCloudTexture;
+export function battleSmokeTexture(){
+ if(battleCloudTexture)return battleCloudTexture;
+ const size=128,bytes=new Uint8Array(size*size*4);
+ const value=(x,y)=>{const a=Math.floor(x),b=Math.floor(y),fx=x-a,fy=y-b,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);return lerp(lerp(noise(a,b),noise(a+1,b),u),lerp(noise(a,b+1),noise(a+1,b+1),u),v)};
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const px=(x+.5-size/2)/(size/2),py=(y+.5-size/2)/(size/2),r=Math.hypot(px,py);
+  const n=value(px*3.5+17,py*3.5+23)*.56+value(px*9+39,py*9+12)*.29+value(px*19+7,py*19+5)*.15;
+  const edge=clamp((1-r)*1.7,0,1),body=clamp((1-r*1.04+(n-.50)*.57)*1.5,0,1);
+  const shade=184+Math.round(n*66),k=4*(y*size+x);bytes[k]=shade;bytes[k+1]=shade;bytes[k+2]=shade;bytes[k+3]=Math.round(255*edge*edge*body*(.30+.70*n));
+ }
+ const t=new THREE.DataTexture(bytes,size,size);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return battleCloudTexture=t;
+}
 function materials(){
  if(shared)return shared;
  const mat=(kind,roughness,metalness=0)=>new THREE.MeshStandardMaterial({map:surface(kind),roughness,metalness});
@@ -120,7 +133,7 @@ export function poseRifleView(r,dt,{ads,move,phase,reload,kick,aspect,quality}){
  pointSleeve(r.leftSleeve,r.left.position.clone().add(V(-.023,-.020,.026)),V(-.25-portrait*.04,-.32,.17));
  pointSleeve(r.rightSleeve,r.right.position.clone().add(V(.025,-.028,.02)),V(.24,-.29,.37));
  r.flashTTL=Math.max(0,r.flashTTL-dt);r.flash.visible=r.flashTTL>0;r.flash.material.opacity=clamp(r.flashTTL/.045,0,1);
- for(const s of r.smoke){s.ttl=Math.max(0,s.ttl-dt);s.mesh.visible=s.ttl>0&&quality!=='performance';if(s.mesh.visible){s.mesh.position.y+=dt*.085;s.mesh.position.z-=dt*.06;s.mesh.scale.setScalar(.09+(.34-s.ttl)*.32);s.mesh.material.opacity=.22*(s.ttl/.34)}}
+ if(!r.campaign)for(const s of r.smoke){s.ttl=Math.max(0,s.ttl-dt);s.mesh.visible=s.ttl>0&&quality!=='performance';if(s.mesh.visible){s.mesh.position.y+=dt*.085;s.mesh.position.z-=dt*.06;s.mesh.scale.setScalar(.09+(.34-s.ttl)*.32);s.mesh.material.opacity=.22*(s.ttl/.34)}}
 }
 export function flashRifleView(r,quality){
  r.flashTTL=.065;r.flash.visible=true;r.flash.material.opacity=1;r.flash.material.rotation=Math.random()*Math.PI;r.flash.scale.setScalar(.34+Math.random()*.15);
@@ -186,6 +199,9 @@ export function createCampaignWeaponView(id,quality='balanced'){
  const feedRot=feed.rotation.clone();
  // Independent small flash halo and animated receiver highlight.
  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:m.flash,color:0xffbc68,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));halo.scale.set(.23,.23,1);halo.visible=false;r.muzzle.add(halo);
+ // Campaign smoke is softer, longer lived and visible on mobile Performance.
+ for(const s of r.smoke){s.mesh.removeFromParent();s.mesh.material.dispose();}
+ r.smoke=Array.from({length:5},()=>{const mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:battleSmokeTexture(),color:0xc5c3b9,transparent:true,opacity:0,depthWrite:false,depthTest:true}));mesh.visible=false;r.root.add(mesh);return {mesh,ttl:0,total:1,drift:0};});
  Object.assign(r,{campaign:true,weaponId:id,profile:p,feed,socket,feedRot,halo,runBlend:0,cycle:0,feedTravel:0,gripZ:-.29*p.length});
  poseCampaignWeaponView(r,0,{ads:false,move:0,phase:0,reload:0,kick:0,aspect:1.5,quality,sprint:false});return r;
 }
@@ -207,11 +223,20 @@ export function poseCampaignWeaponView(r,dt,state){
  const grip=V(-.014,-.055,r.gripZ),target=r.feed.position.clone().add(V(-.033,-.034,.025));
  r.left.position.copy(grip).lerp(target,reach);r.left.rotation.set(-.08+reach*.62,-reach*.62,.1-reach*.24);
  pointSleeve(r.leftSleeve,r.left.position.clone().add(V(-.023,-.020,.026)),V(-.25,-.32,.17));
+ for(const s of r.smoke){
+  s.ttl=Math.max(0,s.ttl-dt);s.mesh.visible=s.ttl>0;
+  if(s.mesh.visible){const age=1-s.ttl/s.total;s.mesh.position.y+=dt*.15;s.mesh.position.x+=s.drift*dt;s.mesh.position.z-=dt*.17;s.mesh.material.rotation+=dt*.22;s.mesh.scale.setScalar(.105+age*.28);s.mesh.material.opacity=.47*Math.pow(1-age,.85)*Math.min(1,.28+age*9);}
+ }
  r.cycle=Math.max(0,r.cycle-dt*7);
  r.halo.visible=r.flash.visible&&quality!=='performance';r.halo.material.opacity=r.halo.visible?.42*clamp(r.flashTTL/.065,0,1):0;
 }
 export function flashCampaignWeaponView(r,quality){
- flashRifleView(r,quality);r.cycle=1;
+ r.flashTTL=.065;r.flash.visible=true;r.flash.material.opacity=1;r.flash.material.rotation=Math.random()*Math.PI;r.cycle=1;
+ const active=r.smoke.slice(0,quality==='performance'?3:5);
+ const s=active.find(p=>p.ttl<=0)||active.reduce((a,b)=>a.ttl<b.ttl?a:b);
+ s.total=r.profile.kind==='heavy'?1.03:.82;s.ttl=s.total;s.drift=(r.smoke.indexOf(s)%2?1:-1)*.037;
+ r.root.updateMatrixWorld(true);s.mesh.position.copy(r.root.worldToLocal(r.muzzle.getWorldPosition(V(0,0,0)))).add(V(0,.013,-.025));
+ s.mesh.scale.setScalar(.105);s.mesh.material.opacity=.22;s.mesh.material.rotation=r.smoke.indexOf(s)*1.3;s.mesh.visible=true;
  r.flash.scale.setScalar(r.profile.kind==='heavy'?.44:r.profile.kind==='tube'?.28:.36);
  r.halo.visible=quality!=='performance';r.halo.material.opacity=.42;
 }

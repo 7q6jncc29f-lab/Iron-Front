@@ -79,3 +79,6 @@ Original road surface shader, camber, kerbs, footpaths, drainage strips, interio
 
 ## Part 1D.13 — Damaged bridge
 Original fractured bridge mesh and river debris authored in normandy.js, using existing local CC0 materials. User-supplied photo used only as visual inspiration for structural damage; no photograph, external mesh, or exact bridge reproduction included.
+
+## Part 1D.14 — Smoke
+- Original procedural smoke sprite texture generated in viewmodel.js; no new external art, textures or audio added.
