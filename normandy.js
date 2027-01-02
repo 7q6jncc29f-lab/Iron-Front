@@ -46,7 +46,7 @@ export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.r
 
 export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
   const river=layout==='river-town';
-  root.userData.map=river?'normandy-river-town-1D12':'normandy-village-1B1';
+  root.userData.map=river?'normandy-river-town-1D13':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
@@ -172,24 +172,50 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         for(let j=0;j<8;j++)box(mats.rubble,rnd(.35,.72),rnd(.18,.42),.57,side*(25+j*.36),.16,bank,rnd(-.25,.25));
       }
     }
-    // Original two-arch masonry bridge, with a level cobbled deck and damaged parapets.
-    box(mats.stone,9.4,.50,16,0,-.32,-25);
-    // The deck is paved continuously with the road below.
-    for(const z of [-32,-25,-18]){box(mats.stone,9.45,2.6,.92,0,-1.55,z);box(mats.lightStone,9.5,.17,1.12,0,-.70,z);}
+    // The east half of the original stone bridge has collapsed. Its actual
+    // mesh ends at the fractured contour; the western deck remains a crossing.
+    const bridgeEdge=[[-33,4.70],[-29.4,4.70],[-28.75,3.15],[-28.10,1.65],[-27.15,1.48],[-26.20,1.72],[-25.10,1.42],[-24.10,1.78],[-23.00,1.55],[-22.10,2.30],[-21.35,3.10],[-20.65,4.70],[-17,4.70]];
+    function bridgeRight(z){for(let i=1;i<bridgeEdge.length;i++){const [az,ax]=bridgeEdge[i-1],[bz,bx]=bridgeEdge[i];if(z<=bz)return ax+(bx-ax)*Math.max(0,(z-az)/(bz-az));}return 4.70;}
+    const deckShape=new THREE.Shape();deckShape.moveTo(-4.70,33);
+    for(const [z,x] of bridgeEdge)deckShape.lineTo(x,-z);
+    deckShape.lineTo(-4.70,17);deckShape.closePath();
+    const deckGeo=new THREE.ExtrudeGeometry(deckShape,{depth:.5,bevelEnabled:false});deckGeo.rotateX(-P/2);
+    const duv=deckGeo.attributes.uv;for(let i=0;i<duv.count;i++)duv.setXY(i,duv.getX(i)/1.5,duv.getY(i)/1.5);
+    append(deckGeo,mats.stone,0,-.57,0);
+    // Conservative segmented edge bounds shared by player movement and NPC
+    // routing. They prevent walking over missing deck without a bullet-blocking wall.
+    let gapSegments=0;
+    for(let i=1;i<bridgeEdge.length;i++){const [za,xa]=bridgeEdge[i-1],[zb,xb]=bridgeEdge[i];const edge=Math.min(xa,xb);if(edge>=4.69)continue;obstacles.push({x:(edge+4.95)/2,z:(za+zb)/2,hx:(4.95-edge)/2,hz:(zb-za)/2});gapSegments++;}
+    for(const z of [-32,-25,-18]){const right=z===-25?1.65:4.70,w=right+4.70,c=(right-4.70)/2;box(mats.stone,w,2.6,.92,c,-1.55,z);box(mats.lightStone,w,.17,1.12,c,-.70,z);}
     for(const center of [-28.5,-21.5]){
       for(let i=0;i<15;i++){
-        const a=(i+.5)*P/15;
-        const z=center+Math.cos(a)*3.08,y=-2.65+Math.sin(a)*2.10;
-        box(mats.lightStone,9.4,.39,.51,0,y,z,0,null,0,-Math.atan2(2.1*Math.cos(a),3.08*Math.sin(a)));
+        const a=(i+.5)*P/15,z=center+Math.cos(a)*3.08,y=-2.65+Math.sin(a)*2.10;
+        const right=bridgeRight(z),w=right+4.70;
+        box(mats.lightStone,w,.39,.51,(right-4.70)/2,y,z,0,null,0,-Math.atan2(2.1*Math.cos(a),3.08*Math.sin(a)));
       }
       for(const side of [-1,1])for(let i=0;i<12;i++){
-        const z=center-3.25+i*.59,dy=Math.sqrt(Math.max(0,1-((z-center)/3.1)**2))*2.1;
-        const bottom=-2.63+dy+.27,h=Math.max(.12,-.52-bottom);
+        const z=center-3.25+i*.59;if(side===1&&bridgeRight(z)<4.3)continue;
+        const dy=Math.sqrt(Math.max(0,1-((z-center)/3.1)**2))*2.1,bottom=-2.63+dy+.27,h=Math.max(.12,-.52-bottom);
         box(mats.stone,.62,h,.60,side*4.38,bottom+h/2,z);
       }
     }
-    for(const side of [-1,1])for(const [z,len] of (side===1?[[-29.4,5.6],[-21.1,6.5]]:[[-25,15.6]]))
-      {stoneWall(side*4.34,z,len,P/2,.78);}
+    stoneWall(-4.34,-25,15.6,P/2,.78);
+    stoneWall(4.34,-30.75,2.35,P/2,.78);stoneWall(4.34,-19.32,2.45,P/2,.78);
+    // Stone fragments and tilted slabs are below the former road level.
+    // They are not a second walkable surface.
+    const debrisRng=seeded(19440719),bridgeRand=(a,b)=>a+(b-a)*debrisRng();
+    for(let i=0;i<6;i++){
+      const z=-28.25+i*1.22,x=bridgeRight(z)+.72;
+      box(mats.stone,1.18,.37,1.32,x,-.66-i%3*.22,z,bridgeRand(-.52,.43),null,bridgeRand(-.32,.32),bridgeRand(-.65,.38));
+      box(mats.iron,.09,.08,.75,x-.27,-.43-i%3*.22,z,bridgeRand(-.4,.4),null,.31,.4);
+    }
+    for(let i=0;i<44;i++){
+      const z=bridgeRand(-28.6,-21.2),edge=bridgeRight(z),x=bridgeRand(edge+.13,4.53),sz=bridgeRand(.12,.43);
+      append(new THREE.DodecahedronGeometry(1,0),mats.rubble,x,bridgeRand(-1.86,-.85),z,bridgeRand(-.6,.6),bridgeRand(-P,P),bridgeRand(-.6,.6),sz*1.35,sz*.7,sz);
+    }
+    // Broken coping stones and a snapped length of railing at the exposed lip.
+    for(const [x,z] of [[3.5,-29.05],[3.45,-20.94],[1.28,-25.85],[1.24,-23.8]])box(mats.lightStone,.45,.17,.35,x,.02,z,0,null,.22,.14);
+    root.userData.bridgeDamage={collapsed:true,side:'east',gapSegments,minimumDeck:6.12,remainingLane:5.32,edge:bridgeEdge,fragments:50};
     // Period road: weathered grey bound gravel/tar, crowned carriageway,
     // dressed kerbs, stone gutters and separate footpaths. No modern markings.
     const roadMat=surface('plaster',0xffffff),paving=surface('cobbles',0xb7b7ad,true,.45);
@@ -220,18 +246,19 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     };
     roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d12-v2';
     const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8};
-    function carriageway(width,len,x,z,rot=0){
+    function carriageway(width,len,x,z,rot=0,broken=false){
       const g=new THREE.PlaneGeometry(width,len,12,Math.max(2,Math.ceil(len/1.5)));g.rotateX(-P/2);
       const pos=g.attributes.position,uv=g.attributes.uv;
-      for(let k=0;k<pos.count;k++){const px=pos.getX(k),pz=pos.getZ(k),along=pz+(rot?x:z);
+      for(let k=0;k<pos.count;k++){let px=pos.getX(k),pz=pos.getZ(k),along=pz+(rot?x:z);
+        if(broken){const right=Math.min(width/2,bridgeRight(along)),t=(px+width/2)/width;px=-width/2+(right+width/2)*t;pos.setX(k,px);}
         pos.setY(k,.027+.040*(1-Math.pow(Math.abs(px)/(width/2),1.6)));
         uv.setXY(k,px,along);
       }
       g.computeVertexNormals();append(g,roadMat,x,0,z,0,rot);roadMetrics.segments++;
     }
-    function roadside(len,x,z,rotation=0,bridge=false){
+    function roadside(len,x,z,rotation=0,bridge=false,sides=[-1,1]){
       const b=baseAt(x,z,rotation);
-      for(const side of [-1,1]){
+      for(const side of sides){
         // Stone setts along the drainage channel and a shallow raised footway.
         append(planeGeometry(.40,len,.64),gutterMat,side*3.70,.052,0,0,0,0,1,1,1,b);roadMetrics.gutters++;
         const width=bridge?.36:1.12;
@@ -242,10 +269,10 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         }
       }
     }
-    carriageway(7.8,112,0,38);carriageway(7.8,92,0,-78);carriageway(7.8,14,0,-25);
+    carriageway(7.8,112,0,38);carriageway(7.8,92,0,-78);for(let i=1;i<bridgeEdge.length;i++){const lo=Math.max(-32,bridgeEdge[i-1][0]),hi=Math.min(-18,bridgeEdge[i][0]);if(hi>lo)carriageway(7.8,hi-lo,0,(hi+lo)/2,0,true);}
     // Footways stop at junctions instead of running straight across them.
     for(const [lo,hi] of [[-124,-69.2],[-60.8,-43.2],[-34.8,-32],[-18,-15.2],[-6.8,13.8],[22.2,94]])roadside(hi-lo,0,(hi+lo)/2);
-    roadside(14,0,-25,0,true);
+    roadside(14,0,-25,0,true,[-1]);roadside(2.55,0,-30.725,0,true,[1]);roadside(2.60,0,-19.30,0,true,[1]);
     for(const z of [-11,-39,-65,18])for(const side of [-1,1]){
       carriageway(6.5,75.6,side*41.7,z,P/2);
       // The edges on side streets also carry narrow distinct stone pavements.

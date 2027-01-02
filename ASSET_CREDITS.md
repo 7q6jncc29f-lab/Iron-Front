@@ -76,3 +76,6 @@ Four original Sound-generated local effects (blast.wav and cry-a/b/c.wav) edited
 
 ## Part 1D.12 — River Town road and damaged buildings
 Original road surface shader, camber, kerbs, footpaths, drainage strips, interior structure and rubble variants authored in normandy.js using existing local CC0 photo materials. The new road is a stylized period bound-gravel/tar surface, not a verified reproduction of a particular historic street. No new external media or meshes.
+
+## Part 1D.13 — Damaged bridge
+Original fractured bridge mesh and river debris authored in normandy.js, using existing local CC0 materials. User-supplied photo used only as visual inspiration for structural damage; no photograph, external mesh, or exact bridge reproduction included.

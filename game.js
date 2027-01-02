@@ -8,7 +8,7 @@ import { createNavigation } from './navigation.js?v=1d2';
 import { primeAudio, fireSound, blastSound, defeatCry, getVolume, setVolume, inspectAudio } from './audio.js?v=1d11';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d12';
+import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d13';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView } from './viewmodel.js?v=1d3';
 import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d7';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
@@ -355,8 +355,23 @@ function moveCampaignActor(a,to,dt){
  const wanted=Math.atan2(dx,dz),previous=a.motionHeading??wanted;
  const smoothHeading=turnToward(previous,wanted,dt*7.0);
  a.motionSpeed=(a.motionSpeed??0)+(a.speed-(a.motionSpeed??0))*(1-Math.exp(-dt*9));
- const amount=Math.min(d,Math.max(.025,a.motionSpeed)*dt);
- for(const angle of [smoothHeading,wanted,wanted+.55,wanted-.55,wanted+1.1,wanted-1.1,wanted+1.65,wanted-1.65]){
+ let amount=Math.min(d,Math.max(.025,a.motionSpeed)*dt);
+ let angles=[smoothHeading,wanted,wanted+.55,wanted-.55,wanted+1.1,wanted-1.1,wanted+1.65,wanted-1.65];
+ if(riverTown()&&!a.ally){
+  // Local pedestrian-style spacing for fictional animated actors. Slow
+  // smoothly behind a nearby actor instead of vibrating against its collider.
+  let spacing=1,awayX=0,awayZ=0;
+  for(const b of enemies){if(b===a||b.dead)continue;const bx=b.mesh.position.x-p.x,bz=b.mesh.position.z-p.z,r=Math.hypot(bx,bz);if(r<.001||r>2.8)continue;
+   const ahead=(bx*Math.sin(wanted)+bz*Math.cos(wanted))/r;
+   if(ahead>.55)spacing=Math.min(spacing,Math.max(.22,(r-1.30)/1.25));
+   const weight=(2.8-r)/2.8;awayX-=bx/r*weight;awayZ-=bz/r*weight;
+  }
+  const steer=Math.atan2(Math.sin(wanted)+awayX*.48,Math.cos(wanted)+awayZ*.48);
+  const side=(a.squadIndex??0)%2?1:-1;
+  angles=[turnToward(smoothHeading,steer,dt*4),steer,wanted,wanted+side*.42,wanted-side*.42,wanted+side*.85,wanted-side*.85];
+  amount*=spacing*(a.approachPace??1);
+ }
+ for(const angle of angles){
   const nx=p.x+Math.sin(angle)*amount,nz=p.z+Math.cos(angle)*amount;
   if(campaignCanStep(a,nx,nz)){p.x=nx;p.z=nz;a.motionHeading=angle;return true}
  }
@@ -393,7 +408,8 @@ function updateCampaignSoldiers(dt){
  if(campaign.stage===1&&!campaign.squadReady)return;
  for(const a of [...enemies,...friends]){
   if(a.dead||!gameRunning)continue;
-  const p=a.mesh.position,ox=p.x,oz=p.z;a.attackCD-=dt;a.senseWait=(a.senseWait??0)-dt;
+  const p=a.mesh.position,ox=p.x,oz=p.z;a.attackCD-=dt;
+  if(riverTown()&&!a.ally&&a.approachDelay>0)a.approachDelay=Math.max(0,a.approachDelay-dt);a.senseWait=(a.senseWait??0)-dt;
   if(a.senseWait<=0){
    // Sense at a limited interval; the firing event itself checks current line of sight.
    a.senseWait=.22;
@@ -414,7 +430,7 @@ function updateCampaignSoldiers(dt){
   if(a.visionWait<=0){a.visibleTarget=hasTarget&&dist<72&&campaignSight(p,to);a.visionWait=.24}
   let moving=false;
   // Guard AI stays in its assigned position. Enemies navigate around level geometry.
-  if(!a.campaignGuard&&!a.ally&&a.speed>0&&(!a.visibleTarget||dist>17)){
+  if(!a.campaignGuard&&!a.ally&&a.speed>0&&!(a.approachDelay>0)&&(!a.visibleTarget||dist>(a.approachStop??17))){
    a.routeWait=(a.routeWait??0)-dt;
    if(a.routeWait<=0||!a.waypoint||Math.hypot(a.waypoint.x-p.x,a.waypoint.z-p.z)<.6){
     a.waypoint=campaignNav?.next(p,riverTown()?ditchApproach(p,to):to)||null;a.routeWait=.48;
@@ -428,7 +444,7 @@ function updateCampaignSoldiers(dt){
   const moved=Math.hypot(p.x-ox,p.z-oz);
   if(a.periodRig){a.mesh.position.y=0;poseNormandyInfantry(a,dt,moved>.0001,moved/Math.max(dt,.001),hasTarget&&a.visibleTarget&&!moving)}
   else{a.phase+=dt*8;for(let i=0;i<2;i++)a.legs[i].rotation.x=moving?Math.sin(a.phase+i*PI)*.42:0;a.mesh.updateMatrixWorld(true)}
-  if(!hasTarget||dist>58||a.attackCD>0||moving||!campaignSight(p,to))continue;
+  if(!hasTarget||dist>58||a.attackCD>0||a.approachDelay>0||moving||!campaignSight(p,to))continue;
   const role=a.role||'infantry';
   if(!a.ally&&(role==='mortar'||role==='launcher')){
     a.attackCD=queueSquadHazard(a)?rand(5.5,7.5)*diff.tempo:1.2;
@@ -532,7 +548,7 @@ function spawnCampaignAt(ally,index){
  const role=ally?'infantry':squadRoster(campaign?.difficulty)[index]||'infantry';
  const a=buildSoldier(ally,role);a.role=role;
  if(ally)a.campaignGuard=true;
- else{a.squadIndex=index;a.attackCD=.8+(index%5)*.18;a.senseWait=(index%5)*.035;a.visionWait=(index%5)*.036;a.mesh.rotation.y=0;}
+ else{a.squadIndex=index;a.attackCD=.8+(index%5)*.18;a.senseWait=(index%5)*.035;a.visionWait=(index%5)*.036;a.mesh.rotation.y=0;if(riverTown()){a.approachDelay=(index%5)*.19+Math.floor(index/5)*.28;a.approachPace=.88+(index%4)*.055;a.approachStop=13+(index%5)*.85;}}
  a.mesh.position.set(point.x,0,point.z);(ally?friends:enemies).push(a);
  if(!ally&&campaign?.stage===1&&!campaign.squadReady)a.mesh.visible=false;else registerActor(a);
  replaceSoldierBody(a);return true;

@@ -148,12 +148,18 @@ window.testGame={
   damageFromEnemy(){shotAtPlayer(8,enemies[0]);updateVisualHud(0);},
   squadInspect(){scene.updateMatrixWorld(true);return {ready:campaign?.squadReady,pending:campaign?.pending,alive:enemies.length,visible:enemies.filter(a=>a.mesh.visible).length,roster:enemies.map(a=>({role:a.role,meshRole:a.periodRig?.asset.role,triangles:a.periodRig?.asset.triangles,x:a.mesh.position.x,z:a.mesh.position.z,px:a.mesh.visible,registered:shootables.some(o=>o.userData.actor===a)})),hazards:squadHazards.map(h=>({kind:h.kind,x:h.x,z:h.z,t:h.remaining})),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,hp:player.hp,allSafe:enemies.every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7))}},
   specialistFixture(role){const a=enemies.find(e=>e.role===role);for(const e of [...enemies,...friends]){e.attackCD=1e6;e.speed=0;}player.x=0;player.z=-21;player.hp=100;player.invuln=0;campaign.pressureWait=0;a.mesh.position.set(0,0,-31);a.attackCD=0;a.visionWait=a.senseWait=0;movePlayer(0);scene.updateMatrixWorld(true);},
-  riverInspect(){scene.updateMatrixWorld(true);return {map:worldRoot.userData.map,ditches:worldRoot.userData.ditches,cover:worldRoot.userData.cover,ruins:worldRoot.userData.ruins,roadDetail:worldRoot.userData.roadDetail,roadMeshes:worldRoot.children.filter(o=>['Weathered period road','Stone footway','Dressed stone kerbs','Stone drainage gutter'].includes(o.name)).map(o=>o.name),ruinColliders:blockers.filter(b=>b.name==='Fractured masonry collider').length,landmarks:worldRoot.userData.landmarks,layout:worldRoot.userData.layout,bridgeClear:[-17,-20,-25,-30,-33].every(z=>!nearObstacle(0,z,.82)),waterBlocked:[-120,-30,-8,8,30,120].every(x=>nearObstacle(x,-25,.5)),bankRoute:campaignNav?.reachable({x:20,z:-12},{x:0,z:-44}),allEnemyRoutes:enemies.every(a=>campaignNav?.reachable(a.mesh.position,{x:0,z:-15})),waterMesh:!!worldRoot.getObjectByName('River · below street level'),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}},
+  riverInspect(){scene.updateMatrixWorld(true);return {map:worldRoot.userData.map,ditches:worldRoot.userData.ditches,cover:worldRoot.userData.cover,ruins:worldRoot.userData.ruins,roadDetail:worldRoot.userData.roadDetail,bridgeDamage:worldRoot.userData.bridgeDamage,gapBlocked:nearObstacle(3,-25,.5),roadMeshes:worldRoot.children.filter(o=>['Weathered period road','Stone footway','Dressed stone kerbs','Stone drainage gutter'].includes(o.name)).map(o=>o.name),ruinColliders:blockers.filter(b=>b.name==='Fractured masonry collider').length,landmarks:worldRoot.userData.landmarks,layout:worldRoot.userData.layout,bridgeClear:[-17,-20,-25,-30,-33].every(z=>!nearObstacle(0,z,.82)),waterBlocked:[-120,-30,-8,8,30,120].every(x=>nearObstacle(x,-25,.5)),bankRoute:campaignNav?.reachable({x:20,z:-12},{x:0,z:-44}),allEnemyRoutes:enemies.every(a=>campaignNav?.reachable(a.mesh.position,{x:0,z:-15})),waterMesh:!!worldRoot.getObjectByName('River · below street level'),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}},
+  bridgeApproachInspect(){
+    const roster=enemies.map(a=>({x:a.mesh.position.x,z:a.mesh.position.z,wait:a.approachDelay||0,pace:a.approachPace,clear:!npcBlocked(a.mesh.position.x,a.mesh.position.z,.7)}));
+    let separation=Infinity;for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++)separation=Math.min(separation,Math.hypot(roster[i].x-roster[j].x,roster[i].z-roster[j].z));
+    return {roster,separation,nearBank:roster.filter(a=>a.z>-32).length,crossed:roster.filter(a=>a.z>-18).length};
+  },
+  bridgeApproachFixture(){for(const a of [...enemies,...friends])a.attackCD=1e6;player.x=0;player.z=5;player.hp=100;movePlayer(0);return this.bridgeApproachInspect()},
   aimAtEnemy(){const a=enemies[0];if(!a)return;scene.updateMatrixWorld(true);const target=a.head.getWorldPosition(new THREE.Vector3());player.yaw=Math.atan2(player.x-target.x,player.z-target.z);player.pitch=Math.atan2(target.y-camera.position.y,Math.hypot(target.x-player.x,target.z-player.z));movePlayer(0);scene.updateMatrixWorld(true)},
   stanceInspect(){const a=enemies[0];return {stance:player.stance,eye:player.eye,ground:player.groundY,cameraY:camera.position.y,health:player.hp,enemyHp:a?.health??0,sight:a?campaignSight(a.mesh.position,player):null,cooldown:a?.attackCD,position:[player.x,player.z],ditch:!!ditchAt(player.x,player.z),npcBlocked:npcBlocked(player.x,player.z,.7),terrainMeshes:worldRoot.children.filter(m=>m.name==='Walkable fighting ditch').length}},
   coverFixture(ex,ez,px,pz){campaign.pending=0;campaign.squadReady=true;campaign.stage=1;for(const e of enemies.slice(1)){unregisterActor(e);enemies.splice(enemies.indexOf(e),1)}
     if(!enemies.length)spawnCampaignAt(false,0);const a=enemies[0];if(!a.mesh.visible){a.mesh.visible=true;registerActor(a)}
-    a.role='infantry';a.mesh.position.set(ex,0,ez);a.speed=0;a.attackCD=0;a.visionWait=a.senseWait=100;a.visibleTarget=true;a.campaignTarget=null;
+    a.role='infantry';a.approachDelay=0;a.mesh.position.set(ex,0,ez);a.speed=0;a.attackCD=0;a.visionWait=a.senseWait=100;a.visibleTarget=true;a.campaignTarget=null;
     for(const [i,f] of friends.entries()){f.mesh.position.set(34+i*3,0,42);f.attackCD=1e6;f.speed=0;}
     player.x=px;player.z=pz;player.hp=100;player.invuln=0;campaign.pressureWait=0;movePlayer(0);scene.updateMatrixWorld(true);return this.stanceInspect();},
   forcedCoverShot(){const a=enemies[0];a.attackCD=0;a.visibleTarget=true;a.visionWait=a.senseWait=100;a.campaignTarget=null;campaign.pressureWait=0;const original=Math.random;try{Math.random=()=>.001;updateCampaignSoldiers(.04)}finally{Math.random=original}return this.stanceInspect();},
@@ -382,7 +388,7 @@ async function riverTownMap(browser,url){
   assert.equal(await page.locator('#missionSelect').inputValue(),'river-town');
   assert.match(await page.locator('#missionName').textContent(),/STONE CROSSING/);
   await page.locator('#deploy').click();let r=await inspect();console.log('RIVER layout',JSON.stringify(r));
-  assert.equal(r.map,'normandy-river-town-1D12');assert.ok(r.ruins.shells>=12&&r.ruins.openings>50&&r.ruins.irregularRocks>1000&&r.ruins.fractureVertices>1000);assert.equal(r.ruinColliders,r.ruins.wallMeshes);assert.ok(r.ruins.exposedFloors>70&&r.ruins.chimneys===15&&r.ruins.collapseAprons===60&&r.ruins.streetDebris>20);assert.ok(r.roadDetail.kerbs>300&&r.roadDetail.segments===11&&r.roadMeshes.length===4);assert.deepEqual(await page.evaluate(()=>testGame.ruinRayCheck()),{doorway:true,masonry:true});assert.equal(r.landmarks.tanks,3);assert.equal(r.landmarks.gunPositions,2);assert.equal(r.ditches.length,3);assert.equal(r.cover.length,5);assert.ok(r.layout.buildings>=20&&r.bridgeClear&&r.waterBlocked&&r.bankRoute&&r.waterMesh);
+  assert.equal(r.map,'normandy-river-town-1D13');assert.ok(r.ruins.shells>=12&&r.ruins.openings>50&&r.ruins.irregularRocks>1000&&r.ruins.fractureVertices>1000);assert.equal(r.ruinColliders,r.ruins.wallMeshes);assert.ok(r.ruins.exposedFloors>70&&r.ruins.chimneys===15&&r.ruins.collapseAprons===60&&r.ruins.streetDebris>20);assert.ok(r.roadDetail.kerbs>300&&r.roadDetail.segments>=11&&r.roadMeshes.length===4);assert.deepEqual(await page.evaluate(()=>testGame.ruinRayCheck()),{doorway:true,masonry:true});assert.ok(r.bridgeDamage.collapsed&&r.gapBlocked&&r.bridgeDamage.minimumDeck>5);assert.equal(r.landmarks.tanks,3);assert.equal(r.landmarks.gunPositions,2);assert.equal(r.ditches.length,3);assert.equal(r.cover.length,5);assert.ok(r.layout.buildings>=20&&r.bridgeClear&&r.waterBlocked&&r.bankRoute&&r.waterMesh);
   if(process.env.IRON_FRONT_SCREENSHOT_DIR){
     await page.waitForTimeout(1200);console.log('RUIN TEXTURES',JSON.stringify(await page.evaluate(()=>testGame.ruinTextures())));await page.waitForFunction(()=>{const maps=Object.values(testGame.ruinTextures());return maps.length>=5&&maps.every(m=>m.width>0&&m.height>0)},{},{timeout:10000});
     await page.evaluate(()=>{document.getElementById('announce').style.display='none';testGame.riverView(0,1,-1.17,.13)});await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'ruin-close.png')});
@@ -390,15 +396,29 @@ async function riverTownMap(browser,url){
     await page.evaluate(()=>testGame.riverOverview());await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'river-overview.png')});
     await page.evaluate(()=>testGame.riverView(10,-12,-1.15,-.06));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'river-bridge.png')});
     await page.evaluate(()=>testGame.riverView(11,1,-.9,-.06));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'river-square.png')});
+    await page.evaluate(()=>testGame.riverView(-1,-24,-1.57,-.32));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'bridge-collapse.png')});
     await page.setViewportSize({width:390,height:844});await page.evaluate(()=>testGame.riverView(0,-13,0,-.07));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'road-portrait.png')});
     await page.setViewportSize({width:844,height:390});
   }
+  // Walk toward the missing deck from the intact crossing.
+  await page.evaluate(()=>testGame.missionPosition(0,-25));await page.keyboard.down('d');await step(page,1);await page.keyboard.up('d');
+  assert.ok((await snap(page)).player.x<1.25,JSON.stringify(await snap(page)));
   // Verify actual movement hits river boundary, not just metadata.
   await page.evaluate(()=>testGame.missionPosition(8,-14));await page.keyboard.down('w');await step(page,2.5);await page.keyboard.up('w');
   assert.ok((await snap(page)).player.z>=-18,JSON.stringify(await snap(page)));
   await page.evaluate(()=>testGame.missionPosition(0,0));await page.keyboard.down('w');await step(page,2.5);await page.keyboard.up('w');await step(page,.5);
   let m=await page.evaluate(()=>testGame.mission());assert.equal(m.campaign.stage,1);let squad=await page.evaluate(()=>testGame.squadInspect());assert.equal(squad.visible,20);assert.ok(squad.allSafe);
   r=await inspect();assert.ok(r.allEnemyRoutes,'all staged enemies must reach the bridge');await page.evaluate(()=>testGame.render());r=await inspect();assert.ok(r.calls<300&&r.triangles<1000000,JSON.stringify(r));console.log('RIVER squad render',r.calls,r.triangles);
+  // Let the actual staged squad walk naturally along the route. Suppress
+  // fixture-only fire so motion can be observed independently of combat.
+  const start=await page.evaluate(()=>testGame.bridgeApproachFixture());
+  assert.ok(start.roster.every(a=>a.clear&&a.pace>0));assert.ok(new Set(start.roster.map(a=>a.pace)).size>=3);
+  let advancing=start;
+  for(let i=0;i<14;i++){await step(page,2);advancing=await page.evaluate(()=>testGame.bridgeApproachInspect());assert.ok(advancing.roster.every(a=>a.clear),JSON.stringify(advancing));assert.ok(advancing.separation>=1.10,JSON.stringify(advancing));}
+  assert.ok(advancing.roster.filter((a,i)=>a.z>start.roster[i].z+5).length>=12&&advancing.nearBank>=3,JSON.stringify(advancing));
+  console.log('PASS: natural staged approach, open bridge route, no actor overlap',JSON.stringify({nearBank:advancing.nearBank,crossed:advancing.crossed,separation:advancing.separation}));
+  if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.evaluate(()=>testGame.riverView(0,-12,0,.02));await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'bridge-enemy-approach.png')});}
+  await page.evaluate(()=>testGame.missionPosition(0,-15));
   // Use existing raycast fixture to resolve all 20 enemy actors.
   for(let i=0;i<20;i++){await page.evaluate(()=>{testGame.arrange();testGame.aimAtEnemy()});const prev=(await snap(page)).killsThisRun;for(let attempt=0;attempt<4&&(await snap(page)).killsThisRun===prev;attempt++){if((await snap(page)).ammo===0)await step(page,2.6);await pressTrigger(page);}assert.equal((await snap(page)).killsThisRun,prev+1,'actual aimed raycast elimination '+i);}
   m=await page.evaluate(()=>testGame.mission());assert.equal(m.campaign.stage,2);assert.deepEqual(m.marker,[0,.08,-44]);
@@ -418,8 +438,8 @@ async function campaignCoverStances(browser,url){
  const force=()=>page.evaluate(()=>testGame.forcedCoverShot());
  const fixture=(ex,ez,px,pz)=>page.evaluate(([a,b,c,d])=>testGame.coverFixture(a,b,c,d),[ex,ez,px,pz]);
  try{
-  assert.match(await page.title(),/Iron Front 1D.12/);
-  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.12');
+  assert.match(await page.title(),/Iron Front 1D.13/);
+  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.13');
   await page.locator('#deploy').click();assert.equal((await inspect()).terrainMeshes,3);
   await page.evaluate(()=>testGame.missionPosition(-17.8,5.1));await page.keyboard.down('w');await step(page,.80);await page.keyboard.up('w');
   let s=await inspect();assert.ok(s.ditch&&s.ground<-.95&&s.cameraY<.85&&s.npcBlocked,JSON.stringify(s));

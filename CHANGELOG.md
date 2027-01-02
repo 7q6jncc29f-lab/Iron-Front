@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.13 Damaged bridge and enemy approach
+- River Town east bridge deck partially removed, with the road clipped to a jagged fracture edge, broken masonry parapet, submerged/slanted fragments and remaining continuous crossing. Missing surface is excluded from player/NPC movement; no invisible projectile wall. River Town NPC approach uses staggered movement starts, variable walk rates, smooth personal-space steering and distance variation to avoid crowd overlap. Mission balance, roster and save schema otherwise retained.
+
 ## 2027-01-02 — Part 1D.12 River Town streets and ruins
 - Replaced the uniform cobbled road with a grey worn period carriageway, slight camber, aggregate, repairs, hairline cracks, dirt edges, separate stone footpaths, gutters and kerbs; bridge road continuous. Refined all 15 damaged building shells with more irregular collapse profiles, exposed wood floors, brick chimney breasts, dirt and scorch variation, rubble aprons and pavement debris. Retained road geometry clearances, existing map landmarks, save keys, other campaigns and Survival.
 
