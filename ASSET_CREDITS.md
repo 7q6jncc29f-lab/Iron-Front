@@ -107,3 +107,7 @@ New building geometry, debris, breach clipping, medical pouch props and launcher
 ## Part 1D.24 — Environment graphics handover
 
 Procedural geometry and shaders from the user-supplied Iron_Front_1D24_for_GPT.zip (Claude handover). Existing textures and all other asset files match 1D.21 byte-for-byte; no new third-party downloads or assets.
+
+## Part 1D.28 — Infantry, armour and effects handover
+
+Original procedural material wear, geometry and effect additions from user-supplied Iron_Front_Everything_for_GPT.zip (Claude handover); no new external asset files.

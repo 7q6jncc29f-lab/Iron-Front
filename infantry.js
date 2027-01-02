@@ -24,7 +24,7 @@ const specs=[
 const rest=specs.map(([name,parent,x,y,z],i)=>V(x,y,z));
 const jointWorld=rest.map((p,i)=>{const v=p.clone();let parent=specs[i][1];while(parent>=0){v.add(rest[parent]);parent=specs[parent][1]}return v});
 const cache=new Map();
-let sharedMaterials,ssMaterials,proxyMaterial,shadowMaterial,shadowGeometry;
+let sharedMaterials,ssMaterials,wornMaterials,wornSSMaterials,proxyMaterial,shadowMaterial,shadowGeometry;
 
 // Fine local cloth grain: no remotely hosted images. Texture appears only on cloth.
 function materials(){
@@ -65,6 +65,14 @@ function campaignMaterials(){
   ssMaterials=[...materials(),new THREE.MeshStandardMaterial({vertexColors:true,map,roughness:.98,metalness:0,bumpMap:map,bumpScale:.002})];
   return ssMaterials;
 }
+// Campaign-only materials. Fine bump scale in metres, not the handover's oversized .6.
+function wornCampaignMaterials(ss){
+  if(ss&&wornSSMaterials)return wornSSMaterials;if(!ss&&wornMaterials)return wornMaterials;
+  const result=(ss?campaignMaterials():materials()).map(m=>m.clone());
+  result[0].bumpMap=result[0].map;result[0].bumpScale=.0035;result[0].roughness=.96;
+  result[2].roughness=.65;result[2].metalness=.18;
+  if(ss)wornSSMaterials=result;else wornMaterials=result;return result;
+}
 function ringMesh(rings,segments,shape){
   // Each [y, radiusX, radiusZ, centerX, centerZ, wrinkle] ring is closed.
   // Deform the ring to make tailored silhouettes and folds, not simple cylinders.
@@ -87,8 +95,8 @@ function roundedBox(w,h,d,r=.03,segments=3){
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);c.set(clamp(v.x,-inner.x,inner.x),clamp(v.y,-inner.y,inner.y),clamp(v.z,-inner.z,inner.z));n.copy(v).sub(c).normalize().multiplyScalar(r);v.copy(c).add(n);p.setXYZ(i,v.x,v.y,v.z)}
   g.computeVertexNormals();return g;
 }
-function buildGeometry(ally,quality,ss=false,role='infantry'){
-  const key=(ss?'ss-m42:'+role:ally?'us':'german')+':'+quality;if(cache.has(key))return cache.get(key);
+function buildGeometry(ally,quality,ss=false,role='infantry',worn=false){
+  const key=(ss?'ss-m42:'+role:ally?'us':'german')+':'+quality+(worn?':field-worn':'');if(cache.has(key))return cache.get(key);
   materials();const p=ss?{...palette.german,jacket:0xecebe2,pants:0x686d5f,helmet:0x4d5549,skin:0xb89983,web:0x35332b,leather:0x362e26,pouch:0x625d49,boot:0x3a332b,trim:0x53594a}:palette[ally?'us':'german'],segments=quality==='performance'?12:ss?28:20,faceSegments=quality==='performance'?14:ss?32:24;
   const batches=ss?[[],[],[],[]]:[[],[],[]];const rot=Q(),s=V(1,1,1),m=new THREE.Matrix4(),dummy=new THREE.Euler(),colored=C(0xffffff);
   function add(g,category,color,bone,position,rotation=[0,0,0],scale=[1,1,1],blend=null){
@@ -100,6 +108,16 @@ function buildGeometry(ally,quality,ss=false,role='infantry'){
       const n=Math.sin(x*147.1+y*72.3+z*99.6)*.5+.5;
       const shade=category===0?.89+.105*n:category===1?.962+.038*n:.93+.07*n;
       colored.copy(base).multiplyScalar(shade);
+      if(worn){
+      // 1D.25: field wear, folds, mud and facial grime.
+      const g1=Math.sin(x*23+y*17-z*31)*Math.sin(y*29+z*19+x*11),g2=Math.sin(x*57-y*43+z*37);
+      if(category===0||category===3){
+        colored.multiplyScalar(.92+.09*g1+.06*Math.sin(y*95+x*40+Math.sin(z*60)*2));
+        const mud=clamp((.62-y)/.62+g2*.18,0,1);colored.lerp(new THREE.Color(0x4f4230),mud*mud*.48);
+        if(g1>.55)colored.multiplyScalar(.90);
+      }else if(category===1){colored.multiplyScalar(.93+.1*g1-(g2>.6?.08:0));}
+      else if(category===2){colored.multiplyScalar(.9+.16*g2*g1);if(y<.18)colored.lerp(new THREE.Color(0x4f4230),.45);}
+      }
       if(ss&&(category===0||category===3)){
         const crease=.5+.5*Math.sin(x*35+y*48+z*28)*Math.cos(y*71-z*34);
         colored.multiplyScalar(.89+.11*crease);
@@ -250,6 +268,12 @@ function buildGeometry(ally,quality,ss=false,role='infantry'){
     for(const sign of [-1,1])for(let j=0;j<3;j++){const y=.18+j*.041;box(.022,.027,.007,.003,p.jacket,2,sign*(.151-j*.018),y,-.024,.1,sign*1.52,0,3);}
   }
   shape(helmetRings.slice(0,2).map(([y,rx,rz,x,z])=>[y+.001,rx+.002,rz+.002,x,z]),ally?0x595c44:0x343e39,2,{cat:2,shape:helmetProfile,segments:faceSegments});
+  if(worn&&ally&&quality!=='performance'){
+    const pts=helmetRings.slice(2,7).map(([y,rx,rz,cx=0,cz=0])=>Array.from({length:10},(_,k)=>{const a=k*TAU/10;return [cx+Math.cos(a)*(rx+.002),y+.002,cz+Math.sin(a)*(rz+.002)]}));
+    // Thin mesh segments conform to the existing dome, batched into its metal group.
+    const net=(a,b)=>{const from=V(...a),to=V(...b),dir=to.clone().sub(from),mid=from.clone().add(to).multiplyScalar(.5),r=new THREE.Euler().setFromQuaternion(Q().setFromUnitVectors(V(0,1,0),dir.clone().normalize()));add(new THREE.BoxGeometry(.0035,dir.length()+.002,.0035),2,0x80735c,2,at(2,...mid.toArray()),r.toArray().slice(0,3));};
+    for(let j=0;j<pts.length;j++)for(let k=0;k<10;k++){net(pts[j][k],pts[j][(k+1)%10]);if(j<pts.length-1)net(pts[j][k],pts[j+1][k]);}
+  }
   for(const sign of [-1,1]){
     link([sign*.113,.166,.025],[sign*.075,.039,.056],.012,.008,p.leather,2,2);
     ell(.009,.012,.005,0x797664,2,sign*.137,.175,.009,2);
@@ -439,9 +463,9 @@ export function poseCampaignInfantryFall(actor,time,side){
  for(const [i,rot] of Object.entries(targets))b[i].quaternion.copy(start.quats[i]).slerp(Q().setFromEuler(new THREE.Euler(...rot)),bend);
  actor.mesh.rotation.z=side*1.48*roll;actor.mesh.position.y=.29*roll;actor.mesh.updateMatrixWorld(true);return true;
 }
-export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false,role='infantry'){
-  const ss=!ally&&campaignEnemy,asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss,role),bones=makeSkeleton();
-  const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,ss?campaignMaterials():materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
+export function createNormandyInfantry(ally,quality='balanced',campaignEnemy=false,role='infantry',worn=campaignEnemy){
+  const ss=!ally&&campaignEnemy,asset=buildGeometry(ally,quality==='performance'?'performance':'balanced',ss,role,worn),bones=makeSkeleton();
+  const root=new THREE.Group(),body=new THREE.SkinnedMesh(asset.geometry,worn?wornCampaignMaterials(ss):ss?campaignMaterials():materials());body.name=ally?'Normandy allied infantry':'Normandy enemy infantry';
   body.frustumCulled=false;body.add(bones[0]);root.add(body);root.updateMatrixWorld(true);body.bind(new THREE.Skeleton(bones));
   const proxy=(bone,w,h,d,x,y,z,name,round=false)=>{
     const geometry=round?new THREE.SphereGeometry(1,12,8):new THREE.BoxGeometry(w,h,d);

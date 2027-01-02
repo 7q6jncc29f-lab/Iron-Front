@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.28 soldiers, armour and combat-effects handover
+- Merged newer 1D.28 user-supplied Claude changes onto tested 1D.24. Campaign-only field wear, cloth grain, helmet netting and restrained bump; instanced tank treads and batched decorative armour; bounded impact streaks, muzzle flashes, debris, dust rings, embers and fading ground scorch marks. Cosmetic-only meshes excluded from hit registration and cleaned up on restart. Existing campaign save keys, collision, terrain and mission rules retained.
+
 ## 2027-01-02 — Part 1D.24 Normandy environment graphics import
 - Integrated the user-provided Claude ZIP based on 1D.21: worn terrain shading, rubble and verge tufts, layered sky and distant smoke; exposed bridge reinforcement and ruined building joists and masonry. Restricted to the Normandy campaign, removed duplicate sky, scaled decorations by graphics quality and excluded river gaps and blocked terrain. Existing assets, saves, gameplay and production main untouched.
 
