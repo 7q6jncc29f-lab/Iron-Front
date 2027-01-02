@@ -38,6 +38,16 @@ function blastMark(){
   }
   const t=new THREE.DataTexture(pixels,size,size);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;blastMarkTexture=t;return t;
 }
+// Original hand-painted fictional shop signs; cached texture, no external fetch.
+const townSigns=new Map();
+function townSign(text){
+ if(townSigns.has(text))return townSigns.get(text);
+ const c=document.createElement('canvas');c.width=384;c.height=96;const ctx=c.getContext('2d');
+ ctx.fillStyle='#35433e';ctx.fillRect(0,0,384,96);ctx.strokeStyle='#a99b77';ctx.lineWidth=3;ctx.strokeRect(8,8,368,80);
+ ctx.fillStyle='#ded2ae';ctx.font='bold 45px Georgia, serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,192,48,340);
+ const rand=seeded(194400+text.length);for(let i=0;i<2400;i++){const a=rand();ctx.fillStyle=a<.5?'rgba(32,33,25,.15)':'rgba(220,209,172,.11)';ctx.fillRect(rand()*384,rand()*96,1+rand()*3,1+rand()*2);}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.name='Original town sign '+text;townSigns.set(text,t);return t;
+}
 const colorPal=[0x374c26,0x455a2d,0x526a35,0x647a3b,0x7f8846,0x2e4929];
 
 // Fictional game-only depressions. Smooth walkable ends and side slopes,
@@ -69,6 +79,39 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   let activeDamage=null;const damageBuildings=[];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
+  const architecture={facades:0,shutters:0,windowDetails:0,gutters:0,downpipes:0,roofRidges:0,chimneyPots:0,dormers:0,shopSigns:0,lamps:0,ruinDetails:0};
+  const signMats=new Map();
+  if(river){
+    // Metre-scale damp, age and hairline faults on formerly uniform render.
+    mats.plaster.onBeforeCompile=sh=>{
+      sh.vertexShader='varying vec3 townP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntownP=position;');
+      sh.fragmentShader='varying vec3 townP;\n'+sh.fragmentShader.replace('#include <map_pars_fragment>',`
+        #include <map_pars_fragment>
+        float thash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(thash(i),thash(i+vec2(1.,0.)),f.x),mix(thash(i+vec2(0.,1.)),thash(i+vec2(1.,1.)),f.x),f.y);}
+      `).replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 p=vec2(townP.x+townP.z*.71,townP.y);
+        float age=tn(p*.55)*.65+tn(p*3.1)*.35;
+        float damp=(1.-smoothstep(.16,2.1+tn(p*.7),townP.y))*(.20+.30*tn(p*2.));
+        float runoff=smoothstep(.59,.78,tn(p*vec2(7.5,.38)))*.23;
+        float crack=(1.-smoothstep(.004,.011,abs(tn(p*1.7)+.06*(tn(p*9.)-.5)-.5)))*smoothstep(.54,.78,tn(p*.55+vec2(8.,4.)));
+        diffuseColor.rgb*=mix(vec3(.74,.70,.62),vec3(1.04,1.02,.98),age)*(1.-damp-runoff-crack*.27);
+      `);
+    };mats.plaster.customProgramCacheKey=()=> 'river-render-damp-1d18';
+    // Small staggered overlapping slate courses; weathered seam highlights
+    // at actual tile scale instead of repeating broad roof stripes.
+    mats.roof.onBeforeCompile=sh=>{
+      sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 tile=vMapUv*vec2(7.3,5.2);float row=floor(tile.x);tile.y+=mod(row,2.)*.5;
+        vec2 f=fract(tile);float seam=max(1.-smoothstep(.02,.07,f.x),1.-smoothstep(.012,.045,f.y))*.45;
+        float tone=fract(sin(dot(floor(tile),vec2(12.9898,78.233)))*43758.5453);
+        float rim=smoothstep(.88,.97,f.x)*.18;
+        diffuseColor.rgb*= (.81+tone*.25+rim)*(1.-seam);
+      `);
+    };mats.roof.customProgramCacheKey=()=> 'river-slate-courses-1d18';
+  }
   const q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),s=new THREE.Vector3(),matrix=new THREE.Matrix4(),local=new THREE.Matrix4(),parent=new THREE.Matrix4();
   function append(geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,base=null){e.set(rx,ry,rz);q.setFromEuler(e);local.compose(v.set(x,y,z),q,s.set(sx,sy,sz));if(base)matrix.multiplyMatrices(base,local);else matrix.copy(local);geo.applyMatrix4(matrix);if(geo.index){const non=geo.toNonIndexed();geo.dispose();geo=non}if(activeDamage)geo.userData={...geo.userData,damageId:activeDamage.id};const bucket=batches.get(mat)||[];bucket.push(geo);batches.set(mat,bucket);}
   function box(mat,w,h,d,x,y,z,rz=0,base=null,ry=0,rx=0){append(boxGeometry(w,h,d),mat,x,y,z,rx,ry,rz,1,1,1,base)}
@@ -80,7 +123,17 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   function trimWindow(base,x,y,z,shutter,scale=1){const w=.90*scale,h=1.20*scale;
     box(mats.trim,w+.20,h+.20,.10,x,y,z,0,base);box(mats.dark,w,h,.11,x,y,z+.064,0,base);box(mats.glass,w-.12,h-.11,.115,x,y,z+.09,0,base);
     box(mats.lightWood,.055,h,.14,x,y,z+.13,0,base);box(mats.lightWood,w,.05,.14,x,y,z+.13,0,base);box(mats.trim,w+.30,.10,.28,x,y-h/2-.09,z+.07,0,base);
-    if(shutter)for(const side of [-1,1]){box(shutter,.40*scale,h+.02,.13,x+side*(w/2+.30*scale),y,z+.10,side*.08,base);for(let j=0;j<4;j++)box(mats.wood,.35*scale,.035,.145,x+side*(w/2+.30*scale),y-h*.32+j*h*.20,z+.13,0,base)}
+    if(river){
+      // Narrow muntins and lipped lintels; window construction reads at arm's length.
+      box(mats.lightStone,w+.30,.145,.24,x,y+h/2+.10,z+.06,0,base);
+      box(mats.wood,.027,h*.86,.025,x-w*.244,y,z+.161,0,base);box(mats.wood,.027,h*.86,.025,x+w*.244,y,z+.161,0,base);
+      for(const side of [-1,1]){box(mats.trim,.055,h*.94,.038,x+side*w*.47,y,z+.15,0,base);}
+      architecture.windowDetails++;
+    }
+    if(shutter)for(const side of [-1,1]){box(shutter,.40*scale,h+.02,.13,x+side*(w/2+.30*scale),y,z+.10,side*.08,base);for(let j=0;j<4;j++)box(mats.wood,.35*scale,.035,.145,x+side*(w/2+.30*scale),y-h*.32+j*h*.20,z+.13,0,base);
+      if(river){const sx=x+side*(w/2+.30*scale);for(let j=0;j<7;j++)box(mats.dark,.32*scale,.015,.028,sx,y-h*.39+j*h*.13,z+.185,0,base);
+        for(const j of [-1,1])box(mats.iron,.10,.045,.045,sx-side*.12*scale,y+j*h*.31,z+.19,0,base);architecture.shutters++;}
+    }
   }
   function doorway(base,x,z,wood=mats.wood){box(mats.trim,1.5,2.47,.16,x,1.20,z,0,base);box(mats.dark,1.24,2.22,.18,x,1.11,z+.04,0,base);for(let i=0;i<5;i++)box(wood,.23,2.13,.13,x-.46+i*.23,1.09,z+.15,0,base);box(mats.iron,1.16,.065,.15,x,1.73,z+.17,0,base);box(mats.iron,.07,.08,.19,x+.43,1.0,z+.23,0,base);box(mats.stone,1.65,.16,.57,x,.08,z+.29,0,base)}
   let buildings=0;
@@ -96,6 +149,52 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     const rear=base.clone().multiply(new THREE.Matrix4().makeRotationY(P));for(const side of [-1,1])trimWindow(rear,side*w*.27,1.55,d/2+.04,null,.88);
     for(const side of [-1,1]){const sb=base.clone().multiply(new THREE.Matrix4().makeRotationY(side*P/2));for(const a of [-.24,.24])trimWindow(sb,a*d,h>4.6?3.35:1.70,w/2+.03,null,.82)}
     const chimneyX=variant%2?w*.22:-w*.23;box(mats.stone,.75,1.55,.75,chimneyX,h+rise*.75,variant%2?d*.25:-d*.24,0,base);box(mats.iron,.88,.13,.88,chimneyX,h+rise*.75+.81,variant%2?d*.25:-d*.24,0,base);
+    if(river){
+      architecture.facades++;
+      const id=activeDamage?.id??0;
+      // Zig-zag dressed stone quoins break the uniform full-height strips.
+      for(const side of [-1,1])for(let k=0;k<Math.floor(h/.43);k++){
+        const width=k%2?.32:.52;box(mats.lightStone,width,.40,.07,side*(w/2-width/2+.025),.22+k*.43,d/2+.12,0,base);
+      }
+      // Stone plinth band, projecting cornice, gutter channel and downpipe.
+      box(mats.lightStone,w+.07,.16,.14,0,.48,d/2+.10,0,base);
+      box(mats.trim,w+.10,.12,.16,0,h*.51,d/2+.10,0,base);
+      for(const side of [-1,1]){
+        box(mats.wood,.13,.20,d+.83,side*(w/2+.25),h-.035,0,0,base);
+        cylinder(mats.iron,.063,.063,d+.82,side*(w/2+.40),h-.16,0,8,base,0,P/2);architecture.gutters++;
+        const px=side*(w/2-.19),zz=d/2+.18;
+        cylinder(mats.iron,.043,.043,h-.30,px,(h-.30)/2+.13,zz,8,base);architecture.downpipes++;
+        for(let k=1;k<h;k+=1.55)box(mats.iron,.12,.045,.11,px,k,zz,0,base);
+        box(mats.iron,.12,.12,.21,px,.14,zz+.08,.15,base);
+        for(let k=0;k<4;k++)box(mats.wood,.10,.12,.35,side*(w/2+.19),h-.10,-d*.38+k*d*.25,0,base);
+      }
+      // Rounded slate ridge caps and chimney pots.
+      for(let zz=-d/2-.32;zz<d/2+.38;zz+=.47){cylinder(mats.roof,.115,.115,.44,0,h+rise+.065,zz,8,base,0,P/2);architecture.roofRidges++;}
+      const cz=variant%2?d*.25:-d*.24;
+      for(const s of [-1,1]){
+        cylinder(mats.rubble,.13,.165,.38,chimneyX+s*.17,h+rise*.75+1.07,cz,10,base);
+        cylinder(mats.dark,.081,.081,.018,chimneyX+s*.17,h+rise*.75+1.265,cz,10,base);architecture.chimneyPots++;
+      }
+      if(id%4===0||id%7===3){
+        const side=id%2?-1:1,px=side*w*.23,yy=h+rise*(1-Math.abs(px)/(w/2+.42));
+        const dorm=base.clone().multiply(new THREE.Matrix4().makeTranslation(px,yy-.14,-d*.13)).multiply(new THREE.Matrix4().makeRotationY(side*P/2));
+        box(mats.plaster,1.12,1.04,.91,0,.52,0,0,dorm);append(gableGeometry(1.12,.39,.91),mats.plaster,0,1.04,0,0,0,0,1,1,1,dorm);
+        for(const s of [-1,1])box(mats.roof,.73,.08,1.04,s*.30,1.23,0,-s*.56,dorm);
+        box(mats.dark,.54,.68,.04,0,.57,.48,0,dorm);box(mats.trim,.065,.70,.08,0,.57,.51,0,dorm);architecture.dormers++;
+      }
+      // Period-inspired wall lanterns and fictional painted shop fronts.
+      const dx=variant%2?.6:0,front=d/2+.10;
+      box(mats.iron,.08,.14,.26,dx+1.05,2.30,front+.12,0,base);
+      box(mats.iron,.22,.31,.22,dx+1.05,2.14,front+.25,0,base);
+      box(mats.trim,.145,.20,.015,dx+1.05,2.14,front+.372,0,base);
+      append(new THREE.ConeGeometry(.19,.15,4),mats.iron,dx+1.05,2.37,front+.25,0,P/4,0,1,1,1,base);architecture.lamps++;
+      const labels={0:'BOULANGERIE',3:'CAFÉ',11:'ÉPICERIE',16:'TABAC'};
+      if(labels[id]){
+        const label=labels[id];if(!signMats.has(label))signMats.set(label,new THREE.MeshStandardMaterial({map:townSign(label),roughness:.89}));
+        box(mats.wood,3.58,.53,.11,dx,2.69,front+.04,0,base);
+        append(new THREE.PlaneGeometry(3.48,.43),signMats.get(label),dx,2.69,front+.103,0,0,0,1,1,1,base);architecture.shopSigns++;
+      }
+    }
     blocker(x,z,w,d,h+rise,rot);buildings++;
   }
   function ruin(x,z,w,d,rot){const b=baseAt(x,z,rot);box(mats.stone,w,1.05,d,0,.525,0,0,b);box(mats.stone,.52,4.6,d,-w/2+.26,2.3,0,0,b);box(mats.stone,.48,2.5,d,w/2-.24,1.25,0,0,b);box(mats.stone,w,3.25,.48,0,1.625,-d/2+.24,0,b);box(mats.plaster,w*.44,3.8,.50,-w*.28,1.90,d/2-.25,0,b);trimWindow(b,-w*.28,2.30,d/2-.02,null,.82);for(let i=0;i<35;i++){box(pick([mats.stone,mats.rubble,mats.plaster]),rnd(.22,.95),rnd(.15,.60),rnd(.22,.80),rnd(-w*.5,w*.5),rnd(.2,.65),rnd(-d*.48,d*.6),rnd(-.55,.55),b,rnd(-P,P),rnd(-.4,.4))}for(let i=0;i<7;i++)box(mats.wood,.17,.18,rnd(2.1,4.2),rnd(-w*.35,w*.35),rnd(.4,2.4),rnd(-d*.42,d*.42),rnd(-.6,.6),b,rnd(-P,P),rnd(-.5,.5));blocker(x,z,w,d,1.1,rot);buildings++;}
@@ -249,22 +348,32 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         vec2 p=vMapUv;
         float broad=roadNoise(p*.48)*.58+roadNoise(p*1.8)*.28+roadNoise(p*5.3)*.14;
         float grit=roadNoise(p*57.);
-        float wear=exp(-pow((abs(p.x)-1.48)/.49,2.))*(.57+.43*roadNoise(p*vec2(.7,.29)));
+        float wander=(roadNoise(p*vec2(.25,.48))-.5)*.28;
+        float wear=exp(-pow((abs(p.x)-1.52+wander)/.38,2.))*(.48+.52*roadNoise(p*vec2(.9,.27)));
+        float gravel=roadNoise(p*92.);
         float edge=smoothstep(2.7,3.6,abs(p.x))*(.65+.35*roadNoise(p*2.2));
-        float repair=smoothstep(.60,.72,roadNoise(p*.92+vec2(14.,39.)));
+        float repair=smoothstep(.63,.75,roadNoise(p*.92+vec2(14.,39.)));
+        float patchEdge=smoothstep(.60,.64,roadNoise(p*.92+vec2(14.,39.)))*(1.-smoothstep(.64,.68,roadNoise(p*.92+vec2(14.,39.))));
         float fissure=1.-smoothstep(.003,.012,abs(roadNoise(p*1.9+vec2(3.,17.))+.07*(roadNoise(p*11.)-.5)-.5));
         fissure*=smoothstep(.51,.71,roadNoise(p*.78+vec2(4.,8.)));
         float pothole=smoothstep(.73,.84,roadNoise(p*2.4+vec2(13.,15.)))*smoothstep(.39,.62,roadNoise(p*.65));
         float fine=texture2D(map,p*.72).r;
         vec3 base=mix(vec3(.115,.124,.124),vec3(.24,.242,.224),broad);
-        base=mix(base,vec3(.091,.096,.092),wear*.46+repair*.46);
+        base=mix(base,vec3(.091,.096,.092),wear*.34+repair*.37);
         base=mix(base,vec3(.255,.218,.162),edge*.77);
-        base*= (.85+grit*.24+fine*.13)*(1.-fissure*.31-pothole*.37);
+        base*= (.82+grit*.19+gravel*.13+fine*.15)*(1.-fissure*.40-pothole*.21-patchEdge*.12);
         diffuseColor*=vec4(base,1.);
       `);
     };
-    roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d12-v2';
-    const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8};
+    roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d18';
+    paving.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 block=vMapUv*vec2(3.5,2.7);block.x+=mod(floor(block.y),2.)*.50;vec2 f=fract(block);
+      float joint=1.-smoothstep(.014,.047,min(min(f.x,1.-f.x),min(f.y,1.-f.y)));
+      float grain=fract(sin(dot(floor(block),vec2(127.1,311.7)))*43758.5453);
+      diffuseColor.rgb*= (.82+grain*.23)*(1.-joint*.52);
+    `);};paving.customProgramCacheKey=()=> 'river-pavement-joints-1d18';
+    const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8,drainGrates:0,utilityCovers:0,damagedKerbs:0};
     function carriageway(width,len,x,z,rot=0,broken=false){
       const g=new THREE.PlaneGeometry(width,len,12,Math.max(2,Math.ceil(len/1.5)));g.rotateX(-P/2);
       const pos=g.attributes.position,uv=g.attributes.uv;
@@ -284,7 +393,9 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         append(planeGeometry(width,len,1.4),paving,side*(3.93+width/2),.105,0,0,0,0,1,1,1,b);roadMetrics.footways++;
         for(let t=-len/2;t<len/2-.03;t+=.81){
           const l=Math.min(.79,len/2-t);
-          box(curbMat,.15,.12,l,side*3.94,.059,t+l/2,0,b);roadMetrics.kerbs++;
+          const chip=!bridge&&Math.sin(t*5.31+z*.79+side)> .925;
+          box(curbMat,.15,chip?.075:.12,l,side*3.94,chip?.042:.059,t+l/2,0,b,chip?.065*side:0,chip?.025:0);roadMetrics.kerbs++;
+          if(chip)roadMetrics.damagedKerbs++;
         }
       }
     }
@@ -299,6 +410,18 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       for(const edge of [-1,1]){
         append(planeGeometry(.72,75,1.5),paving,edge*3.70,.075,0,0,0,0,1,1,1,b);roadMetrics.footways++;
       }
+    }
+    // Flush period drainage hardware, not extra collision obstacles.
+    for(const side of [-1,1])for(const zz of [-84,-73,-57,-49,-34,-16,-4,7,27,39,55]){
+      const xx=side*3.70;box(mats.iron,.36,.025,.57,xx,.065,zz);
+      for(let k=0;k<7;k++)box(mats.dark,.25,.012,.025,xx,.084,zz-.235+k*.077);
+      box(mats.iron,.045,.012,.53,xx,.086,zz);roadMetrics.drainGrates++;
+    }
+    for(const [xx,zz] of [[.56,-7],[-.84,-15],[1.45,-42],[-.42,-53],[1.24,-76],[-.9,18]]){
+      cylinder(mats.iron,.42,.43,.024,xx,.080,zz,18);cylinder(mats.dark,.35,.35,.009,xx,.097,zz,18);
+      for(let i=-2;i<=2;i++)box(mats.iron,.47,.010,.035,xx,.105,zz+i*.105,0,null,0);
+      for(let i=-2;i<=2;i++)box(mats.iron,.035,.009,.47,xx+i*.105,.106,zz);
+      roadMetrics.utilityCovers++;
     }
     groundPatch(paving,21,17,17,-7,.022);
     groundPatch(paving,23,16,-18,-43,.021);
@@ -468,6 +591,13 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
           const dz=depth/2-thickness/2;
           if(door){const segment=span/2-door;for(const side of [-1,1])interiorBox(side*(door+segment/2),dz,segment,thickness+.05,localBase);}
           else interiorBox(0,dz,span,thickness+.05,localBase);
+        }
+        if(i===0||i===2){
+          const px=span*.43,top=Math.min(heightAt(px)-.20,2.85);
+          if(top>1.2){cylinder(mats.iron,.037,.037,top-.28,px,top/2+.12,depth/2+.085,8,localBase);box(mats.iron,.10,.045,.14,px,.95,depth/2+.085,0,localBase);architecture.ruinDetails++;}
+          // Fragments of the original gutter and timber trim on surviving walls.
+          const xx=-span*.40,yy=heightAt(xx)-.14;
+          if(yy>2.4){box(mats.wood,.54,.12,.14,xx,yy,depth/2+.09,.12,localBase);architecture.ruinDetails++;}
         }
         // Dressed corner blocks and occasional surviving plaster trim make
         // the remaining wall recognizably architectural.
@@ -759,7 +889,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     root.userData.battleDamage=damageMetrics;
     for(const g of rockShapes)g.dispose();
-    root.userData.ruins=ruinMetrics;root.userData.enterableRuins=enterableRuins;
+    root.userData.ruins=ruinMetrics;root.userData.architecture=architecture;root.userData.enterableRuins=enterableRuins;
     root.userData.landmarks={bridge:{x:0,z:-25,deckWidth:8.85},river:{minZ:-32,maxZ:-18},church:{x:-40,z:-60},tanks:3,gunPositions:2};
   }else{
   // Main village road and a crossroads at z=-21; intersections don't overlap.

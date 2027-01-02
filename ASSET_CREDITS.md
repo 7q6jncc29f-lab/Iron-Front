@@ -91,3 +91,7 @@ Original fractured bridge mesh and river debris authored in normandy.js, using e
 
 ## Part 1D.17 — Collapse and close-range action
 - Original procedural rubble and blade mesh; reuses existing materials, vehicle model and sound effects. No external assets added.
+
+## Part 1D.18 — Architectural detail and period road finish
+
+All new signs, architecture meshes, road details and weathering shaders are original procedural art, reusing existing CC0 material maps listed above. No new external assets.

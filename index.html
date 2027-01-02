@@ -6,17 +6,17 @@
 <meta name="theme-color" content="#101918">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Iron Front 1D.17">
+<meta name="apple-mobile-web-app-title" content="Iron Front 1D.18">
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="icon" href="./icon.png">
-<title>Iron Front 1D.17 — Normandy</title>
-<link rel="manifest" href="./manifest.webmanifest?v=1d17">
-<link rel="stylesheet" href="./styles.css?v=1d17">
+<title>Iron Front 1D.18 — Normandy</title>
+<link rel="manifest" href="./manifest.webmanifest?v=1d18">
+<link rel="stylesheet" href="./styles.css?v=1d18">
 </head>
 <body>
 <div id="game"></div>
 <div id="screen"><div class="container">
-  <div class="brandrow"><span class="badge-ww2">WWII · CAMPAIGN &amp; SURVIVAL</span><span class="micro">DEVELOPMENT 1D.17</span></div>
+  <div class="brandrow"><span class="badge-ww2">WWII · CAMPAIGN &amp; SURVIVAL</span><span class="micro">DEVELOPMENT 1D.18</span></div>
   <h1>IRON<span>FRONT</span></h1><p class="tagline">NORMANDY 1944</p>
   <p id="modelStatus" role="status" aria-live="polite" style="color:#d8bc80;font-size:11px;letter-spacing:.12em">STARTING 3D ENGINE…</p><section class="panel">
     <div class="modeTabs" role="group" aria-label="Game mode"><button id="modeCampaign" type="button" aria-pressed="true" class="active"><b>CAMPAIGN</b><small>Normandy mission</small></button><button id="modeSurvival" type="button" aria-pressed="false"><b>SURVIVAL</b><small>Legacy modes</small></button></div>
@@ -30,7 +30,7 @@
     <div class="starter"><div><strong>Deployment loadout</strong><small id="starterGun">M1 Garand · US · Rifle</small></div><span class="micro" id="startCredits">0 POINTS</span></div></section>
   <div id="qualityRow"><button id="qualityBtn" type="button" disabled>GRAPHICS: BALANCED</button><button id="displayBtn" class="displayModeBtn" type="button" aria-pressed="false" disabled>LANDSCAPE / FULL SCREEN</button><span>Mobile resolution adapts during play</span><p id="displayHomeStatus" class="displayStatus hidden" role="status"></p></div><div class="actions"><button class="primary" id="deploy" disabled>▶ START MISSION</button><button class="secondary" id="openArm" disabled>⚒ ARMOURY</button></div>
   <div class="stats"><div class="stat"><b id="bestWave">0</b><small>Best wave</small></div><div class="stat"><b id="totalKills">0</b><small>Lifetime kills</small></div><div class="stat"><b id="totalCredits">0</b><small>Unlock points</small></div></div>
-  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, tap ADS to aim, drag FIRE to aim while shooting, R to reload, SWAP to change weapon, RUN to sprint, MELEE attacks nearby enemies (bayonet optional in armoury). CROUCH and PRONE change stance (tap again to stand). In Stone Crossing, four ruins have open front and rear doors and indoor cover. Campaign: walk over fallen enemies to collect supplies. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, left-stick press sprint, B crouch, A prone, Menu pause. Desktop: WASD, mouse, click / Space fire, right mouse aim, Shift sprint, C crouch, Z prone, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy development preview 1D.17 · Campaign is the active development focus. Legacy modes are retained. Internet required for 3D engine.</p>
+  <p class="footer"><b>CONTROLS</b> · iPhone: left thumb to move, drag right to aim, FIRE to shoot, tap ADS to aim, drag FIRE to aim while shooting, R to reload, SWAP to change weapon, RUN to sprint, MELEE attacks nearby enemies (bayonet optional in armoury). CROUCH and PRONE change stance (tap again to stand). In Stone Crossing, four ruins have open front and rear doors and indoor cover. Campaign: walk over fallen enemies to collect supplies. Xbox: sticks move/aim, RT shoot, LT aim, X reload, Y change weapon, RB grenade, left-stick press sprint, B crouch, A prone, Menu pause. Desktop: WASD, mouse, click / Space fire, right mouse aim, Shift sprint, C crouch, Z prone, R reload, Q swap, G grenade, Esc pause.<br><br>Normandy development preview 1D.18 · Campaign is the active development focus. Legacy modes are retained. Internet required for 3D engine.</p>
 </div></div>
 <div id="hud" class="hidden">
  <div class="topbar"><div class="hudcard"><div class="hudlabel" id="theatreHud">NORMANDY · 1944</div><div class="hudbig"><span id="waveHud">WAVE 1</span> <span style="color:#dbb77e" id="enemiesHud">/ 0 LEFT</span></div><div class="hudsub" id="statusHud">SURVIVE THE ASSAULT</div></div><div class="hudcard rightHud"><div class="hudlabel">HEALTH · <span id="healthText">100</span>%</div><div id="healthTrack"><div id="healthBar" style="width:100%"></div></div><div class="hudsub" id="killsHud">0 KILLS</div></div></div>
@@ -39,7 +39,7 @@
  <div id="bottomHud"><div class="gunname" id="gunHud">M1 GARAND</div><div class="gunmeta" id="gunDetail">US ARMY · SEMI-AUTO</div><div class="ammorow"><span class="ammo" id="ammoHud">8</span><span class="reserve" id="reserveHud">/ 80</span></div><div id="reloadProgress" class="hidden" role="presentation"><div></div></div><div id="creditsHud">0 UNLOCK POINTS</div><div id="stanceHud" class="hidden">STANDING</div></div>
 </div>
 <div id="touch" class="hidden"><div id="moveZone" class="touchTarget"><div id="stick"><div id="nub"></div></div></div><div id="lookZone" class="touchTarget" aria-label="Drag to look"></div><button class="actionBtn sprint" id="sprintBtn" aria-pressed="false">RUN</button><button class="actionBtn stance crouch" id="crouchBtn" aria-pressed="false" aria-label="Toggle crouch">CROUCH</button><button class="actionBtn stance prone" id="proneBtn" aria-pressed="false" aria-label="Toggle prone">PRONE</button><button class="actionBtn melee hidden" id="meleeBtn" aria-label="Close-range attack">MELEE</button><div class="touchButtons"><button class="actionBtn fire" id="fireBtn">FIRE</button><button class="actionBtn" id="adsBtn" aria-pressed="false">ADS</button><button class="actionBtn" id="reloadBtn">R</button><button class="actionBtn" id="swapBtn">SWAP</button><button class="actionBtn" id="grenadeBtn">FRAG</button></div></div>
-<div id="pausePanel" class="hidden" role="dialog" aria-label="Paused"><div class="runCard"><span class="micro">IRON FRONT 1D.17</span><h2>PAUSED</h2><div class="controlSettings"><label for="aimSensitivity">Aim sensitivity <output id="aimSensitivityValue">100%</output></label><input id="aimSensitivity" type="range" min="50" max="180" step="10" value="100"><label class="checkSetting"><input id="toggleAds" type="checkbox" checked> Tap ADS to toggle aim</label><label class="checkSetting"><input id="adaptiveResolution" type="checkbox" checked> Adaptive mobile resolution</label></div><button id="displayPauseBtn" class="secondary displayModeBtn" type="button" aria-pressed="false">LANDSCAPE / FULL SCREEN</button><p id="displayPauseStatus" class="displayStatus hidden" role="status"></p><button id="resumeBtn" class="primary" type="button">RESUME</button><button id="pauseRestart" class="secondary" type="button">RESTART</button><button id="pauseMenu" class="secondary" type="button">RETURN TO MENU</button></div></div>
+<div id="pausePanel" class="hidden" role="dialog" aria-label="Paused"><div class="runCard"><span class="micro">IRON FRONT 1D.18</span><h2>PAUSED</h2><div class="controlSettings"><label for="aimSensitivity">Aim sensitivity <output id="aimSensitivityValue">100%</output></label><input id="aimSensitivity" type="range" min="50" max="180" step="10" value="100"><label class="checkSetting"><input id="toggleAds" type="checkbox" checked> Tap ADS to toggle aim</label><label class="checkSetting"><input id="adaptiveResolution" type="checkbox" checked> Adaptive mobile resolution</label></div><button id="displayPauseBtn" class="secondary displayModeBtn" type="button" aria-pressed="false">LANDSCAPE / FULL SCREEN</button><p id="displayPauseStatus" class="displayStatus hidden" role="status"></p><button id="resumeBtn" class="primary" type="button">RESUME</button><button id="pauseRestart" class="secondary" type="button">RESTART</button><button id="pauseMenu" class="secondary" type="button">RETURN TO MENU</button></div></div>
 <div id="resultPanel" class="hidden" role="dialog" aria-label="Mission result"><div class="runCard"><span id="resultSubtitle" class="micro"></span><h2 id="resultTitle"></h2><p id="resultSummary"></p><p id="resultReward"></p><button id="resultRestart" class="primary" type="button">RESTART MISSION</button><button id="resultMenu" class="secondary" type="button">RETURN TO MENU</button></div></div>
 <div id="toast"></div>
 <div id="armoury" class="hidden"><div class="armwrap"><div class="armtop"><div><span class="micro">THE QUARTERMASTER</span><h2>ARMOURY</h2></div><button class="close" id="closeArm">✕ CLOSE</button></div><p class="armnote" id="armCredit">Earn points from kills, headshots and waves. Unlock weapons permanently.</p><div class="armtools"><button id="unlockAllBtn" type="button">UNLOCK ALL WEAPONS · FREE</button><label class="volumeLabel" for="sfxVolume">SOUND EFFECTS <output id="sfxVolumeText">72%</output><input id="sfxVolume" type="range" min="0" max="100" step="1" value="72"></label></div><label class="checkSetting"><input id="bayonetOpt" type="checkbox"> Fit bayonet to compatible campaign rifles</label><div class="weaponGrid" id="weaponGrid"></div></div></div>
@@ -59,7 +59,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1d17').then(() => {
+  import('./game.js?v=1d18').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });

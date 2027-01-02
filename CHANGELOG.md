@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.18 architectural detail and period road finish
+- Normandy River Town: layered window and roof details, shutters, gutters, downpipes, lanterns, original French shop signs, damaged trim, weathered plaster and staggered slate seams. Finer road aggregate, damp/worn wheel paths, repair seams, slab joints, chipped kerbs, 22 drainage grates and six utility covers. Decorative geometry shares destructible-building tags; existing collision, cover, mission state and save schema unchanged.
+
 ## 2027-01-02 — Part 1D.17 destructible town and melee
 - 30 River Town houses become destructible, with explosive damage, batched mesh removal, dust, low rubble remnants, cleared collision and rebuilt NPC navigation. Grenades stop on walls; tank shells hit geometry. Standard/Veteran add a stationary hostile tank, church/bridge remain intact. Campaign melee action with optional bayonet for five compatible rifles, mobile/keyboard/controller controls. No save schema changes.
 
