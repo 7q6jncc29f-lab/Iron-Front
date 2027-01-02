@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.19 — Shopfronts, timber gables and road wear (tested and deployed)
+**Current subtask:** 1D.20 — Distributed infantry and active armour (tested and deployed)
 
-**Status:** Expanded River Town shopfronts, damaged architecture and road wear deployed as Iron Front 1D.19; physical iPhone acceptance still pending.
+**Status:** Expanded River Town infantry and active tank patrols deployed as Iron Front 1D.20; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -221,3 +221,11 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - Unit suite 14/14; syntax and diff checks passed. Actual Chromium River Town screenshots and simulation verified geometry, route, bridge and mission persistence; squad render 197 draw calls / 600512 triangles. Destruction regression verified grenades and tank shell collapse including intact decorated shop, no orphan geometry, restored traversal, melee and restart. Cover/stance, smoke/resupply, campaign and Survival regression suites passed. First CDN attempt timed out during workspace reconnection; repeat succeeded. iPhone hardware remains untested.
 - Hosted source `db6b9cc823044b176657172ee91c26bc3d1eaa95`; deployment `appgdep_6b3927174b448191bc8fef31e41e2c35` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site, with 13 application files and all assets matching tested code byte-for-byte, same owner-private origin, save keys and storage retained. Previous Site source `5bcba043accb4b52ec78d4e1a38db4a2ea989c1f` available for rollback.
 - Main unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796` when verified; no production or other campaign changes. Next: distinctive streetscape props, deeper building interiors and less uniform road verges with continued performance checks.
+
+
+## Part 1D.20 — Distributed infantry and active armour
+- Tested code `8bc0f727ff92945eb52dceaea055bf52c906f531`; rollback branch `backup/pre-1d20-2da85be` points to prior progress checkpoint `2da85bec6db511e3d877b4c536a03da544a9ec97`.
+- Stone Crossing only: Recruit 12 infantry/1 active tank, Standard 30/2, Veteran 36/3. Three distributed staging bands, mixed specialist roster, staggered approach, route validation and separation. Active armour uses short dry far-bank collision-checked patrols, independently rotating turret, batched hull/turret geometry, player/infantry clearance and a shared five-second fire interval. Briefing and HUD show armour separately. Tanks remain optional targets; bridge evacuation still follows infantry clearance. No changes to saves, Crossroads counts or Survival.
+- Unit suite 15/15; syntax/diff passed. Chromium actual River Town regression: Standard 30 opponents, 2 registered tanks with distinct patrols, 240 draw calls/701112 triangles in test view; moving armour checked, 23 infantry reached near bank and 16 crossed during observation, minimum separation 1.12. All 30 actual raycast eliminations, bridge traversal, victory and independent persistent records passed. Recruit and Veteran actual roster counts verified, including third tank distinct lateral patrol. Destruction regression (actual grenade/tank-shell building collapse), cover/stance, smoke/resupply, Crossroads 20-enemy campaign and Survival regression passed. Physical iPhone hardware remains untested; armour is original simplified procedural art, not full vehicle navigation or physics.
+- Hosted source `de3414d1a2dc6887c8badba5906df7d6ee47a55e`; deployment `appgdep_6b392ba107588191a6c2b59d8fd2f8c6` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and complete asset tree matched tested source byte-for-byte. Same owner-private origin and save keys retained. Previous Site source `db6b9cc823044b176657172ee91c26bc3d1eaa95` available for rollback.
+- Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; no production or other campaign changes. Next: validate iPhone frame rate, refine vehicle visual detail and encounter balance from play feedback.
