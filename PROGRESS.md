@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.21 — Expanded town, localized breaches, bazooka and first aid (tested and deployed)
+**Current subtask:** 1D.24 — Normandy campaign environment graphics handover (tested and deployed)
 
-**Status:** Larger River Town, localized wall damage, player bazooka and first aid deployed as Iron Front 1D.21; physical iPhone acceptance still pending.
+**Status:** Imported and corrected the 1D.24 graphics handover; both Normandy missions and all three graphics modes have been rendered in Chromium. Existing gameplay and saves preserved; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -239,3 +239,10 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - Unit suite 15/15; syntax/diff checks passed. Chromium actual destruction suite: 90 buildings, first grenade damage and second breach, verified remaining upper geometry and open rays/player traversal; real tank-shell breaches, actual armoury equip and projectile destroying tank, launcher opening a house breach, health pack collection/cap, melee/bayonet/restart. River Town browser regression: 90 house footprints, 30 ruined outer houses, 540 fragments, Standard 30 infantry/2 tanks, recruit 12/1, veteran 36/3, bridge navigation and 30 real raycast eliminations/persistent victory. 265 draw calls/782236 triangles in Standard test scene. Cover/stance, smoke/resupply, Crossroads and Survival regression suites passed.
 - Hosted source `023cd8a7d45b445e9911301bfe54773b0e8a597e`; deployment `appgdep_6b392f1574448191b4bb6c7502fec6ca` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and complete asset tree matched tested source byte-for-byte; same owner-private origin and save keys. Prior Site source `de3414d1a2dc6887c8badba5906df7d6ee47a55e` available for rollback.
 - Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; no production or other campaign changes. Physical iPhone performance remains untested. Next: validate hardware and refine expanded districts, breach edge art and tank effects.
+
+## Part 1D.24 — Normandy campaign environment graphics handover
+- Tested code `37e36fd2e4e1c01d4cf43ce16871f8aa8ff33817`; rollback branch `backup/pre-1d24-545d30b` preserves the 1D.21 progress checkpoint.
+- User-provided `Iron_Front_1D24_for_GPT.zip` was based on 1D.21 and contained unchanged assets and core gameplay. Imported ground wear, roadside rubble and grass, cloud/smoke shaders, interior joists and masonry, and bridge edge reinforcement. Eliminated duplicate sky, avoided river/blocked terrain, bounded decoration density by quality, and restricted the visual change to Normandy Campaign. Save keys and geometry collision logic retained.
+- 15/15 unit tests; syntax and diff checks passed. Chromium rendered both Normandy missions in Performance, Balanced and Quality without shader/page errors. River Town Standard 30 infantry and 2 tanks, 285 draw calls / 843443 triangles in Performance test view; bridge routes, squad separation, raycast eliminations, persistent victory and Recruit/Veteran rosters passed. Crossroads complete campaign and Survival restart passed. Destruction regression: 90 houses, local grenade/shell/launcher damage and enterable breaches, tank destruction, first aid, melee and bayonet passed. Physical iPhone FPS still unverified; Balanced/Quality have higher render cost.
+- Hosted source `dcb2cf3f39ed86bb3c4dfd137830c0325c1df811`; deployment `appgdep_6b3934bdc8cc81918dad7aa6b4a48a60` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and the asset tree matched the tested GitHub checkpoint; owner-private audience and same origin preserved. Previous source `023cd8a7d45b445e9911301bfe54773b0e8a597e` is available for rollback.
+- Production main and non-Normandy campaign content untouched. Next: test on physical iPhone, then refine road surfaces and building destruction visuals.
