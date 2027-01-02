@@ -8,7 +8,7 @@ import { createNavigation } from './navigation.js?v=1d2';
 import { primeAudio, fireSound, blastSound, getVolume, setVolume, inspectAudio } from './audio.js?v=audio1';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { buildNormandy, normandyBlocked, findNormandySpawn } from './normandy.js?v=1d8';
+import { buildNormandy, normandyBlocked, findNormandySpawn } from './normandy.js?v=1d9';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView } from './viewmodel.js?v=1d3';
 import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d7';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
@@ -221,6 +221,7 @@ function configureTheatreLighting(){
   if(!normandy){renderer.toneMappingExposure=1.23;hemi.intensity=2.05;sun.intensity=2.3;sun.position.set(-50,110,-28);sun.target.position.set(0,0,0);return;}
   renderer.toneMappingExposure=1.10;scene.background=new THREE.Color(0xc3d0d1);scene.fog=new THREE.Fog(0xc3d0d1,55,155);
   hemi.color.setHex(0xc5d8e9);hemi.groundColor.setHex(0x797259);hemi.intensity=1.35;sun.color.setHex(0xffe6c2);sun.intensity=3.15;sun.position.set(-48,74,25);sun.target.position.set(0,0,-21);
+  if(riverTown()){renderer.toneMappingExposure=.99;hemi.intensity=1.15;sun.intensity=2.45;sun.color.setHex(0xf0e4d2);hemi.groundColor.setHex(0x777368);scene.fog=new THREE.Fog(0xc3d0d1,62,160);}
   const resolution=graphicsMode==='quality'?2048:1024,shadow=sun.shadow;if(shadow.mapSize.x!==resolution){shadow.map?.dispose();shadow.map=null;shadow.mapSize.set(resolution,resolution)}
   Object.assign(shadow.camera,{left:-51,right:51,top:51,bottom:-51,near:.5,far:170});shadow.camera.updateProjectionMatrix();shadow.normalBias=.045;shadow.bias=-.00025;shadow.autoUpdate=false;shadow.needsUpdate=true;
 }

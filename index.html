@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="icon" href="./icon.png">
 <title>IRON FRONT — Normandy · 1D.7 enemy animation preview</title>
-<link rel="stylesheet" href="./styles.css?v=1d8">
+<link rel="stylesheet" href="./styles.css?v=1d9">
 </head>
 <body>
 <div id="game"></div>
@@ -58,7 +58,7 @@
     actions.forEach(button => { button.disabled = true; });
   }
   const timer = setTimeout(() => showFailure('The 3D engine is taking too long to load. Check your connection and try again.'), 20000);
-  import('./game.js?v=1d8').then(() => {
+  import('./game.js?v=1d9').then(() => {
     clearTimeout(timer);
     fatal.style.display = 'none';
     actions.forEach(button => { button.disabled = false; });

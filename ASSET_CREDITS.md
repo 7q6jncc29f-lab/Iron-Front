@@ -64,3 +64,6 @@ Original procedural skin refinements and movement-driven IK animation authored i
 
 ## Part 1D.8 — River town
 Original procedural fictional river-town level, church, two-arch bridge, vehicles and static gun emplacements authored in normandy.js; existing local CC0 textures reused. No film-set geometry, imagery, music or other third-party assets copied.
+
+## Part 1D.9 — Ruined building geometry and materials
+Original procedural fractured wall topology, arch/window and rubble geometry, timberwork and shader authored in normandy.js. Existing CC0 Poly Haven texture assets reused for stone, plaster and roof; no new third-party media or models.

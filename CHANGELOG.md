@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.9 Normandy ruined-building detail
+- Rebuilt 15 River Town ruined houses with thick beveled fractured wall meshes, real apertures, nonuniform masonry silhouettes, surviving window framing, exposed joists, fragmented roofs and irregular rubble drifts. Photo stone/plaster blend, local normal-map attenuation on plaster, baked recess shading and revised lighting. Fractured surfaces now serve as raycast geometry; movement footprints and mission layout remain.
+
 ## 2027-01-02 — Part 1D.8 Normandy river town
 - Original fictional Stone Crossing layout: separated riverbanks, walkable stone bridge, ruined and intact town buildings, church, three static tank wrecks and two static 20mm-inspired gun positions. Existing coordinated squad, bridge defense and far-bank evacuation. Prior Crossroads mission selectable, save keys for old progress unchanged; new mission record independent.
 

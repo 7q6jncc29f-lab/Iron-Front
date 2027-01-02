@@ -35,7 +35,7 @@ export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.r
 
 export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
   const river=layout==='river-town';
-  root.userData.map=river?'normandy-river-town-1D8':'normandy-village-1B1';
+  root.userData.map=river?'normandy-river-town-1D9':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
@@ -153,41 +153,212 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     groundPatch(mats.cobble,21,17,17,-7,.027);
     groundPatch(mats.verge,23,16,-18,-43,.021);
-    // Bomb-damaged masonry shells: open windows, ragged wall crowns, broken
-    // flooring and individual rubble blocks. Static collision matches their footprints.
+    // Each damaged house is a building, not a collection of cubes: continuous
+    // thick stone shells, broken silhouettes and genuine window/door cutouts.
+    // The render meshes are material-batched; gameplay footprints stay unchanged.
+    const ruinStone=surface('stone',0xe1d7c5,true,.83);
+    const ruinMixed=surface('stone',0xe0d8c7,true,.65);
+    const rubbleStone=surface('stone',0xc4b7a0,true,.85);
+    const burntWood=solidMat(0x41392e,.98);
+    for(const mat of [ruinStone,ruinMixed,rubbleStone])mat.vertexColors=true;
+    // Original chipped-render material: locally supplied photo materials are
+    // mixed per fragment, with coherent islands of exposed stone and dirt.
+    // Non-flat, metre-scaled UVs also repeat independently of wall size.
+    ruinMixed.onBeforeCompile=shader=>{
+      shader.uniforms.renderPlaster={value:tex('plaster-albedo')};
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_pars_fragment>',`
+        #include <map_pars_fragment>
+        uniform sampler2D renderPlaster;
+        float ruinHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float ruinNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ruinHash(i),ruinHash(i+vec2(1.,0.)),f.x),mix(ruinHash(i+vec2(0.,1.)),ruinHash(i+vec2(1.,1.)),f.x),f.y);}
+      `).replace('#include <map_fragment>',`
+        vec4 rock=texture2D(map,vMapUv);
+        vec4 render=texture2D(renderPlaster,vMapUv*1.15);
+        float fracture=ruinNoise(vMapUv*2.1)*.55+ruinNoise(vMapUv*6.8)*.30+ruinNoise(vMapUv*21.)*.15;
+        float intact=smoothstep(.38,.48,fracture);
+        float edge=smoothstep(.34,.38,fracture)*(1.-smoothstep(.38,.48,fracture));
+        vec3 worn=mix(rock.rgb,render.rgb*vec3(1.06,1.02,.96),intact);
+        float grime=.86+.14*ruinNoise(vMapUv*3.3+vec2(9.,-5.));
+        diffuseColor*=vec4(worn*(grime-edge*.19),1.);
+      `).replace('#include <normal_fragment_maps>',`
+        vec3 untexturedNormal=normal;
+        #include <normal_fragment_maps>
+        normal=normalize(mix(normal,untexturedNormal,intact*.92));
+      `);
+    };
+    ruinMixed.customProgramCacheKey=()=> 'normandy-fractured-render-v2';
+    // Add baked ambient darkening and subtle shade variance even in the
+    // mobile Performance preset where dynamic shadow maps are disabled.
+    const shadeGeo=(g,fn)=>{
+      const p=g.attributes.position,n=g.attributes.normal,col=[];
+      for(let i=0;i<p.count;i++){const c=fn(p.getX(i),p.getY(i),p.getZ(i),n.getZ(i));col.push(c,c*.985,c*.965);}
+      g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;
+    };
+    const ruinMetrics={shells:0,wallMeshes:0,openings:0,fractureVertices:0,irregularRocks:0,beams:0};
+    function shapeFrom(points){const shape=new THREE.Shape();points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));shape.closePath();return shape;}
+    // Nonregular fracture stones: convex, chipped faces, irregular flat facets.
+    const rockShapes=[];
+    for(let kind=0;kind<5;kind++){
+      const g=new THREE.DodecahedronGeometry(1,0),a=g.attributes.position;
+      for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+        const f=.88+.16*Math.sin(x*11+y*8+kind*2.31)*Math.cos(z*13-y*5+kind);
+        a.setXYZ(i,x*f,y*f,z*f);
+      }
+      g.computeVertexNormals();const uv=g.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*.5+kind*.17,uv.getY(i)*.5);
+      shadeGeo(g,(x,y,z)=>.70+.24*(y+1)*.5+.06*Math.sin(x*5+z*8+kind));rockShapes.push(g);
+    }
+    function rock(b,x,y,z,sx,sy,sz){
+      const g=pick(rockShapes).clone();append(g,rubbleStone,x,y,z,rnd(-.55,.55),rnd(-P,P),rnd(-.7,.7),sx,sy,sz,b);ruinMetrics.irregularRocks++;
+    }
+    // A timber with jagged splinter ends rather than floating rectangular slats.
+    function timber(b,a,c,width=.16,mat=burntWood){
+      const start=new THREE.Vector3(...a),end=new THREE.Vector3(...c),dir=end.clone().sub(start),length=dir.length();
+      const g=boxGeometry(width,length,width*.78),p=g.attributes.position;
+      for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=Math.sin(x*46+z*78);
+        p.setXYZ(i,x*(.92+.08*f),y+(y>0?width*.7*f:width*.35*f),z);}
+      g.computeVertexNormals();const rot=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
+      const mid=start.add(end).multiplyScalar(.5); append(g,mat,mid.x,mid.y,mid.z,rot.x,rot.y,rot.z,1,1,1,b);ruinMetrics.beams++;
+    }
     function shell(x,z,w,d,h,rot=0,variant=0){
-      const b=baseAt(x,z,rot),wall=variant%2?mats.plaster:mats.stone,front=d/2-.24;
-      box(mats.stone,w,.31,d,0,.155,0,0,b);
-      for(const side of [-1,1]){
-        const ht=h*(side===1?.45:1);
-        box(wall,.50,ht,d,side*(w/2-.25),ht/2,0,0,b);
-        for(let i=0;i<8;i++)box(mats.stone,.51,rnd(.16,.65),d/8+.03,side*(w/2-.25),ht+rnd(0,.12),-d/2+(i+.5)*d/8,0,b);
+      const b=baseAt(x,z,rot),wall=variant===2?ruinStone:ruinMixed,thickness=.42;
+      // Different sections fail at different heights; the long-scale shape
+      // follows the structure and the fine-scale contour follows broken stone.
+      const profiles=[
+        [h*.92,h*.96,h*.53,h*.37,h*.44,h*.70,h*.66],
+        [h*.60,h*.44,h*.35,h*.66,h*.72,h*.87,h*.90],
+        [h*.84,h*.96,h*1.13,h*.84,h*.70,h*.52,h*.60],
+        [h*.60,h*.80,h*.89,h*.67,h*.42,h*.27,h*.34]
+      ];
+      if(variant===1){profiles[0].reverse();profiles[2].reverse();}
+      if(variant===2){profiles[1].reverse();profiles[3].reverse();}
+      // Match corner levels between adjacent facades; their junctions don't float.
+      const corners=[h*.86,h*.62,h*.88,h*.43];
+      for(let i=0;i<4;i++){profiles[i][0]=corners[i];profiles[i][6]=corners[(i+1)%4];}
+      box(mats.stone,w,.20,d,0,.10,0,0,b);
+      function wallFace(i,span,depth,angle){
+        const localBase=b.clone().multiply(new THREE.Matrix4().makeRotationY(angle));
+        const profile=profiles[i],count=Math.ceil(span/.29),edge=[];
+        const sample=t=>{const u=Math.min(5.99999,Math.max(0,t*6)),j=Math.floor(u);return profile[j]+(profile[j+1]-profile[j])*(u-j);};
+        for(let j=0;j<=count;j++){
+          const t=j/count,cut=i===0||i===2?.43*Math.exp(-Math.pow((t-(variant===1?.70:.40))/.11,2)):0,nominal=sample(t)-cut;
+          edge.push([-span*.5+t*span,nominal+(j===0||j===count?0:rnd(-.18,.19))]);
+        }
+        ruinMetrics.fractureVertices+=edge.length;
+        const heightAt=x=>sample(x/span+.5)-.28;
+        // Door cut through its lower boundary, not a painted-on rectangle.
+        const door=i===0?.68:0;
+        const points=[[-span/2,0]];
+        if(door){points.push([-door,0],[-door,1.95],[-door*.76,2.23],[door*.80,2.23],[door,1.96],[door,0]);}
+        points.push([span/2,0],...edge.slice().reverse());
+        const shape=shapeFrom(points),open=[];
+        const candidates=i===0?[-span*.30,span*.30]:[-span*.26,span*.26];
+        for(const cx of candidates)for(const cy of [1.52,3.87,6.05]){
+          const ww=cy===6.05?.83:1.08,hh=cy===6.05?1.02:1.28;
+          if(heightAt(cx-ww*.62)<cy+hh/2+.13||heightAt(cx+ww*.62)<cy+hh/2+.13)continue;
+          const hole=new THREE.Path(),left=cx-ww/2,right=cx+ww/2,bottom=cy-hh/2,top=cy+hh/2;
+          // Small chipped corners around true through-holes, with shaped lintels.
+          hole.moveTo(left,bottom+.05);hole.lineTo(left+.08,bottom);hole.lineTo(right-.06,bottom);hole.lineTo(right,bottom+.09);
+          hole.lineTo(right,top-.12);hole.lineTo(right-.13,top);hole.lineTo(left+.12,top+.045);hole.lineTo(left,top-.13);hole.closePath();shape.holes.push(hole);open.push({cx,cy,ww,hh});ruinMetrics.openings++;
+        }
+        const geom=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:true,bevelThickness:.025,bevelSize:.024,bevelSegments:1,steps:1});
+        geom.translate(0,0,depth/2-thickness);
+        const uv=geom.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)/1.65+x*.079+i*.41,uv.getY(k)/1.65+z*.053);
+        shadeGeo(geom,(gx,gy,gz,nz)=>{
+          const interior=nz<-.55?.75:nz>.55?1:.83;
+          const foot=.70+.28*Math.min(1,gy/1.5);
+          const fracture=heightAt(gx)-gy<.36?.82:1;
+          return Math.max(.32,foot*interior*fracture*(.94+.06*Math.sin(gx*2.1+gy*1.3+x)));
+        });
+        // The same fractured wall is used for projectile/visibility raycasts.
+        // Movement retains its conservative house footprint; no hidden
+        // solid box obstructs the visible window apertures.
+        const hitGeo=geom.clone().applyMatrix4(localBase);
+        const hitMesh=new THREE.Mesh(hitGeo,colliderMat);hitMesh.name='Fractured masonry collider';hitMesh.visible=false;root.add(hitMesh);blockers.push(hitMesh);
+        append(geom,wall,0,0,0,0,0,0,1,1,1,localBase);ruinMetrics.wallMeshes++;
+        // Window reveals, sills, occasional broken shutters and charred timber.
+        for(const {cx,cy,ww,hh} of open){
+          const zz=depth/2+.02;
+          box(mats.trim,ww+.37,.13,.46,cx,cy-hh/2-.08,zz-.10,0,localBase);
+          box(mats.lightStone,ww+.23,.17,.18,cx,cy+hh/2+.12,zz-.035,0,localBase);
+          if((i+variant+Math.round(cy*4))%3===0){
+            timber(localBase,[cx-ww*.45,cy-hh*.48,zz],[cx-ww*.43,cy+hh*.46,zz],.07,mats.wood);
+            timber(localBase,[cx-ww*.42,cy+.03,zz],[cx+ww*.35,cy+.12,zz],.06,burntWood);
+          }else if(cy<2){
+            const side=i%2?1:-1;
+            for(let k=0;k<4;k++)box(mats.wood,.092,hh*.79,.055,cx+side*(ww*.58+k*.095),cy-.035,zz+.03,side*.07,localBase);
+          }
+        }
+        if(door){box(mats.trim,1.85,.16,.48,0,.10,depth/2+.03,0,localBase);ruinMetrics.openings++;}
+        // Dressed corner blocks and occasional surviving plaster trim make
+        // the remaining wall recognizably architectural.
+        for(const side of [-1,1]){
+          const ex=side*(span*.5-.15);
+          for(let k=0;k<5;k++){
+            const y=.31+k*.49;if(heightAt(ex)<y+.18)break;
+            box(mats.lightStone,k%2?.33:.49,.26,.075,ex-side*(k%2?.035:.09),y,depth/2+.024,0,localBase);
+          }
+        }
+        // A low collapse apron visible from the street. Only shallow rubble
+        // sits outside the collision footprint, keeping the route unchanged.
+        const heapCenter=(i%2?-.21:.23)*span;
+        for(let k=0;k<(quality==='performance'?20:33);k++){
+          const along=rnd(-1.25,1.25),out=rnd(.03,.90),size=rnd(.055,.23)*(1-out*.45)*(1-Math.abs(along)*.18);
+          rock(localBase,heapCenter+along,.06+size*.62,depth/2+out,size*rnd(.8,1.6),size*.63,size*rnd(.8,1.3));
+        }
+        // Exposed individually shaped blocks embedded in the broken outline.
+        for(let j=2;j<edge.length-2;j+=2){
+          const [ex,ey]=edge[j];rock(localBase,ex,ey-.06,depth/2-thickness*.45,rnd(.13,.24),rnd(.11,.19),rnd(.18,.25));
+        }
       }
-      // Broken rear facade has two genuine apertures and irregular masonry.
-      for(const px of [-w*.43,0,w*.43])box(wall,w*.14,h*.70,.50,px,h*.35,-d/2+.25,0,b);
-      box(wall,w,.54,.50,0,2.53,-d/2+.25,0,b);
-      box(wall,w*.82,.62,.50,-w*.09,h*.66,-d/2+.25,0,b);
-      for(const side of [-1,1])for(let j=0;j<5;j++){
-        const y=.57+j*.89;
-        box(mats.lightStone,.56,.18,.62,side*(w/2-.25),y,front-.11,0,b);
+      for(let i=0;i<4;i++)wallFace(i,i%2?d:w,i%2?w:d,i*P/2);
+      // Floor joists remain embedded in surviving side masonry and end at
+      // varying lengths. The player sees exposed dark floors and charred ends.
+      const leftHeight=zz=>{const p=Math.max(0,Math.min(5.9999,(zz/d+.5)*6)),i=Math.floor(p);return profiles[3][i]+(profiles[3][i+1]-profiles[3][i])*(p-i);};
+      for(let i=0;i<7;i++){
+        const zz=-d*.39+i*d*.13,start=[-w*.47,2.84,zz];
+        if(leftHeight(zz)>3.05)timber(b,start,[-w*.47+rnd(w*.20,w*.62),2.79+rnd(-.11,.08),zz],.18);
       }
-      // Facade piers and lintels leave real apertures in the mesh.
-      for(const px of [-w*.43,-w*.13,w*.16,w*.43])box(wall,w*.15,h*.68,.48,px,h*.34,front,0,b);
-      box(wall,w,.45,.49,0,2.52,front,0,b);
-      box(wall,w*.72,.54,.49,-w*.12,h*.65,front,0,b);
-      for(let i=0;i<9;i++)box(mats.stone,rnd(.25,.8),rnd(.2,.7),.52,rnd(-w*.45,w*.18),h*.69,front,rnd(-.16,.16),b);
+      for(let i=0;i<5;i++)box(mats.wood,w*.28,.08,.26,-w*.34,2.89,-d*.38+i*.28,0,b,0,rnd(-.02,.02));
+      // Surviving rafters rest on the taller wall and rise towards the lost ridge.
+      // A few slate fragments cling to the eaves rather than floating above.
+      const roofSide=-1;
       for(let k=0;k<5;k++){
-        const px=-w*.40+k*w*.16;
-        box(mats.stone,rnd(.35,.75),rnd(.18,.60),.51,px,h*.72+rnd(.06,.30),-d/2+.25,rnd(-.23,.23),b);
+        const zz=-d*.37+k*d*.17,eaveY=leftHeight(zz)-.10;
+        timber(b,[roofSide*w*.48,eaveY,zz],[roofSide*w*.16,eaveY+w*.22+rnd(-.15,.1),zz],.15);
       }
-      // Surviving roof portion, snapped rafters and visible upper floor.
-      const rise=w*.29,half=w*.5,angle=Math.atan2(rise,half);
-      box(mats.roof,Math.hypot(half,rise),.18,d*.40,-half*.5,h+rise*.5,-d*.28,angle,b);
-      for(let k=0;k<5;k++)box(mats.wood,Math.hypot(half,rise),.14,.15,-half*.5,h+rise*.5,-d*.10+k*d*.13,angle,b);
-      for(let k=0;k<3;k++)box(mats.wood,.20,.23,d*.78,-w*.30+k*w*.25,2.84-k*.22,.18,0,b,rnd(-.15,.15),rnd(-.19,.19));
-      for(let k=0;k<36;k++)box(pick([mats.rubble,mats.stone,mats.plaster]),rnd(.22,1.04),rnd(.14,.52),rnd(.27,.87),rnd(-w*.50,w*.50),rnd(.12,.48),rnd(-d*.46,d*.57),rnd(-.56,.56),b,rnd(-P,P),rnd(-.45,.45));
-      for(let k=0;k<6;k++)box(mats.roof,rnd(.7,1.3),.12,rnd(1.1,2.4),rnd(-w*.38,w*.38),rnd(.18,.65),rnd(-d*.34,d*.34),rnd(-.5,.5),b,rnd(0,P),rnd(-.22,.22));
-      blocker(x,z,w,d,h*.8,rot);buildings++;
+      for(let k=0;k<4;k++){
+        const zz=-d*.36+k*.29,eaveY=leftHeight(zz)-.10;box(mats.roof,w*.21,.095,.44,-w*.37,eaveY+w*.075,zz,.57,b);
+      }
+      // Irregular drifts of masonry concentrated at collapsed walls, not
+      // randomly scattered cubes. Pile sizes taper naturally at their edges.
+      const piles=[[-w*.28,d*.25,w*.31,d*.27,.80],[w*.29,-d*.24,w*.24,d*.31,1.12],[w*.25,d*.25,w*.22,d*.20,.53]];
+      for(const [cx,cz,rx,rz,ht] of piles){
+        const slices=18,layers=4,p=[],uv=[],idx=[];
+        for(let j=0;j<=layers;j++)for(let i=0;i<=slices;i++){
+          const a=i/slices*2*P,r=j/layers,noise=1+.13*Math.sin(a*5+cx)+.08*Math.cos(a*9+cz);
+          const px=cx+Math.cos(a)*rx*r*noise,pz=cz+Math.sin(a)*rz*r*noise,py=.12+ht*Math.pow(1-r,1.15)+.09*Math.sin(a*7+r*8)*r;
+          p.push(px,py,pz);uv.push(px/1.65,pz/1.65);
+          if(j<layers&&i<slices){const n=j*(slices+1)+i;idx.push(n,n+1,n+slices+1,n+1,n+slices+2,n+slices+1);}
+        }
+        const mound=new THREE.BufferGeometry();mound.setAttribute('position',new THREE.Float32BufferAttribute(p,3));mound.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));mound.setIndex(idx);mound.computeVertexNormals();
+        shadeGeo(mound,(x,y)=>.48+.42*Math.min(1,y/ht));append(mound,rubbleStone,0,0,0,0,0,0,1,1,1,b);
+        const number=quality==='performance'?24:43;
+        for(let k=0;k<number;k++){
+          const angle=rnd(0,2*P),r=Math.sqrt(random())*.94,px=cx+Math.cos(angle)*rx*r,pz=cz+Math.sin(angle)*rz*r;
+          const py=.10+ht*Math.pow(1-r,1.15),size=rnd(.08,.32)*(1-.34*r);
+          rock(b,px,py+size*.40,pz,size*rnd(.8,1.55),size*rnd(.48,.90),size*rnd(.7,1.4));
+        }
+      }
+      for(let k=0;k<(quality==='performance'?15:28);k++){
+        const px=rnd(-w*.43,w*.43),pz=rnd(-d*.43,d*.43),sz=rnd(.065,.24);rock(b,px,.14+sz*.50,pz,sz*rnd(.8,1.4),sz*.66,sz);
+      }
+      for(let k=0;k<6;k++){
+        const px=rnd(-w*.32,w*.32),pz=rnd(-d*.34,d*.34);
+        timber(b,[px,.26,pz],[px+rnd(-1.25,1.25),rnd(.30,.73),pz+rnd(-1.3,1.3)],rnd(.10,.17),k%2?burntWood:mats.wood);
+      }
+      const hx=(Math.abs(Math.cos(rot))*w+Math.abs(Math.sin(rot))*d)/2,hz=(Math.abs(Math.sin(rot))*w+Math.abs(Math.cos(rot))*d)/2;
+      obstacles.push({x,z,hx,hz});buildings++;ruinMetrics.shells++;
     }
     const town=[
       [-10,3,9,8,5.5,P/2,1],[10,5,10,8,6.6,-P/2,0],[-11,-9,10,7.6,6.5,P/2,0],
@@ -202,6 +373,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       [-43,-8,8,8,6.4,P,1],[46,-9,9,8,6.7,P,0]];
     for(let i=0;i<town.length;i++){if(i%4===1||i%4===2||i===10||i===13)shell(...town[i]);else house(...town[i]);}
     church(-40,-60);
+
     // A damaged town square with industrial sheds and abandoned armour.
     const tankPaint=solidMat(0x60604a,.86,.12),tankDark=solidMat(0x34372e,.83,.22),track=solidMat(0x292b28,.9,.17);
     function wreck(x,z,rotation,variant){
@@ -245,8 +417,10 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     for(const [x,z,len,rot] of [[-18,15,4,0],[15,-14,4,0],[-19,-37,5,0],[22,-35,5,0],[-36,8,8,P/2],[40,-12,7,P/2]])stoneWall(x,z,len,rot,.72);
     for(const [x,z,h] of [[-20,1,6],[23,5,7],[-43,31,8],[38,24,7],[-44,-44,7],[40,-68,6]])tree(x,z,h);
     for(let i=0;i<(quality==='performance'?180:320);i++){const z=rnd(-82,37),x=rnd(-39,39);if(Math.abs(x)<4.7||z>-32&&z<-18||normandyBlocked(obstacles,x,z,.3))continue;
-      box(pick([mats.rubble,mats.stone,mats.plaster]),rnd(.14,.65),rnd(.07,.26),rnd(.16,.62),x,.10,z,rnd(-.42,.42),null,rnd(-P,P),rnd(-.27,.27));
+      const size=rnd(.06,.22);rock(null,x,size*.53,z,size*rnd(.8,1.7),size*.58,size*rnd(.8,1.5));
     }
+    for(const g of rockShapes)g.dispose();
+    root.userData.ruins=ruinMetrics;
     root.userData.landmarks={bridge:{x:0,z:-25,deckWidth:8.85},river:{minZ:-32,maxZ:-18},church:{x:-40,z:-60},tanks:3,gunPositions:2};
   }else{
   // Main village road and a crossroads at z=-21; intersections don't overlap.
