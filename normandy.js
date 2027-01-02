@@ -72,6 +72,31 @@ export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.r
   for(let z=-115;z<=115;z+=10)for(let x=-115;x<=115;x+=10)if(valid(x,z))return{x,z};return null;
 }
 
+// Clip display and collision triangles against a game-only aperture. All
+// attributes are interpolated, so the surrounding masonry retains its texture.
+function cutBox(geometry,lo,hi,start=0,count=geometry.attributes.position.count){
+ const attr=geometry.attributes,keys=Object.keys(attr),sizes=keys.map(k=>attr[k].itemSize),offsets=[];let stride=0;
+ for(const size of sizes){offsets.push(stride);stride+=size}
+ const pos=offsets[keys.indexOf('position')],out=keys.map(()=>[]);
+ const src=i=>{const v=[];for(const k of keys){const a=attr[k];for(let j=0;j<a.itemSize;j++)v.push(a.array[i*a.itemSize+j])}return v};
+ const emit=p=>{for(let i=1;i<p.length-1;i++)for(const v of [p[0],p[i],p[i+1]])for(let j=0;j<keys.length;j++)out[j].push(...v.slice(offsets[j],offsets[j]+sizes[j]))};
+ const half=(p,axis,bound,sign)=>{const a=[],b=[];for(let i=0;i<p.length;i++){
+  const u=p[i],v=p[(i+1)%p.length],du=(u[pos+axis]-bound)*sign,dv=(v[pos+axis]-bound)*sign;
+  (du>=0?a:b).push(u);if((du>=0)!==(dv>=0)){const t=du/(du-dv),w=u.map((x,j)=>x+(v[j]-x)*t);a.push(w);b.push(w)}
+ }return [a,b]};
+ for(let i=start;i<start+count;i+=3){
+  let p=[src(i),src(i+1),src(i+2)];
+  // Fast reject triangles wholly outside any side.
+  if([0,1,2].some(a=>p.every(v=>v[pos+a]<lo[a])||p.every(v=>v[pos+a]>hi[a]))){emit(p);continue}
+  for(let a=0;a<3&&p.length>=3;a++){let r=half(p,a,lo[a],1);emit(r[1]);p=r[0];if(p.length<3)break;r=half(p,a,hi[a],-1);emit(r[1]);p=r[0]}
+ }
+ const g=new THREE.BufferGeometry();for(let j=0;j<keys.length;j++)g.setAttribute(keys[j],new THREE.Float32BufferAttribute(out[j],sizes[j]));return g;
+}
+function rangeIntersects(g,start,count,lo,hi){
+ const a=g.attributes.position,min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+ for(let i=start;i<start+count;i++){const v=[a.getX(i),a.getY(i),a.getZ(i)];for(let j=0;j<3;j++){min[j]=Math.min(min[j],v[j]);max[j]=Math.max(max[j],v[j])}}
+ return min.every((v,i)=>v<=hi[i]&&max[i]>=lo[i]);
+}
 export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
   const river=layout==='river-town';
   root.userData.map=river?'normandy-river-town-1D13':'normandy-village-1B1';
@@ -481,6 +506,12 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         append(planeGeometry(.72,75,1.5),paving,edge*3.70,.075,0,0,0,0,1,1,1,b);roadMetrics.footways++;
       }
     }
+    // Two outer neighborhoods on either side of the original center.
+    // Outer roads are flush and leave the damaged bridge as the river crossing.
+    for(const side of [-1,1]){
+      for(const z of [-11,-39,-65,18,44,88,-96])carriageway(6.5,47,side*103,z,P/2);
+      for(const x of [73,101]){carriageway(6.8,106,side*x,35);carriageway(6.8,92,side*x,-78);roadside(106,side*x,35);roadside(92,side*x,-78);}
+    }
     // Flush period drainage hardware, not extra collision obstacles.
     for(const side of [-1,1])for(const zz of [-84,-73,-57,-49,-34,-16,-4,7,27,39,55]){
       const xx=side*3.70;box(mats.iron,.36,.025,.57,xx,.065,zz);
@@ -828,34 +859,140 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       [-25,36,9,9,6.8,0,0],[27,34,9,9,6.5,P,1],[-39,13,9,8,6.2,0,2],[40,12,9,8,5.8,P,1],
       [-24,-85,10,9,6.1,P,0],[24,-88,10,9,5.9,P,1],[40,-82,10,8,6.4,0,0],[-43,-86,10,8,5.9,0,2],
       [-43,-8,8,8,6.4,P,1],[46,-9,9,8,6.7,P,0]];
+    // Compact original houses in six new blocks (60 extra footprints).
+    const expanded={houses:0,ruins:0,rubble:0};
+    const er=seeded(194421),erand=(a,b)=>a+(b-a)*er();
+    for(const side of [-1,1])for(const col of [60,87,115])for(const z of [-114,-104,-80,-54,-46,-2,9,30,58,72]){
+      const w=erand(7.2,9.0),d=erand(5.8,7.0),h=erand(4.5,6.5);
+      town.push([side*col,z,w,d,h,side*P/2,Math.floor(er()*3)]);
+    }
+    function outerHouse(x,z,w,d,h,rot,variant,ruined){
+      const b=baseAt(x,z,rot),wall=variant===1?mats.plaster:mats.stone;
+      if(!ruined){box(wall,w,h,d,0,h/2,0,0,b);append(gableGeometry(w,w*.28,d),wall,0,h,0,0,0,0,1,1,1,b);pitchedRoof(b,w,d,h,w*.28);expanded.houses++;}
+      else{
+        // Surviving walls and stepped fractured crowns, exposed joists and missing roof sections.
+        for(const side of [-1,1]){
+          const hh=h*(side===1?.72:.93);box(wall,.36,hh,d,side*(w/2-.18),hh/2,0,0,b);
+          for(let k=0;k<5;k++){const eh=erand(.18,.75);box(mats.stone,.38,eh,d/5-.10,side*(w/2-.18),hh+eh/2,-d*.4+k*d*.2,0,b);}
+        }
+        box(wall,w,2.6,.37,0,1.3,-d/2+.18,0,b);
+        box(wall,w*.34,3.1,.40,-w*.33,1.55,d/2-.2,0,b);box(wall,w*.37,2.2,.4,w*.315,1.1,d/2-.2,0,b);
+        for(let k=0;k<6;k++)box(mats.wood,w*.74,.13,.15,0,2.75,-d*.43+k*d*.13,erand(-.13,.13),b);
+        box(mats.roof,2.2,.15,d*.48,-w*.34,h*.98,-d*.23,.36,b);
+        for(let k=0;k<18;k++){const sz=erand(.13,.47);append(new THREE.DodecahedronGeometry(1,0),mats.rubble,erand(-w*.45,w*.45),sz*.35,erand(-d*.48,d*.55),.3,erand(0,P),.2,sz*1.4,sz*.65,sz,b);expanded.rubble++;}
+        expanded.ruins++;
+      }
+      if(!ruined){for(const sx of [-1,1])for(const yy of [1.45,h-1.15]){box(mats.trim,1.0,1.3,.12,sx*w*.27,yy,d/2+.05,0,b);box(mats.dark,.82,1.10,.045,sx*w*.27,yy,d/2+.13,0,b);box(mats.wood,.065,1.08,.06,sx*w*.27,yy,d/2+.17,0,b);}box(mats.wood,1.3,2.15,.16,0,1.08,d/2+.08,0,b);}
+      if(!ruined)blocker(x,z,w,d,h+w*.28,rot);
+      else{
+        for(const side of [-1,1]){
+          const hh=h*(side===1?.72:.93),p=new THREE.Vector3(side*(w/2-.18),0,0).applyMatrix4(b);blocker(p.x,p.z,.36,d,hh,rot);
+        }
+        for(const [cx,cz,ww,hh] of [[0,-d/2+.18,w,2.6],[-w*.33,d/2-.2,w*.34,3.1],[w*.315,d/2-.2,w*.37,2.2]]){
+          const p=new THREE.Vector3(cx,0,cz).applyMatrix4(b);blocker(p.x,p.z,ww,.40,hh,rot);
+        }
+      }
+      buildings++;
+    }
+    root.userData.expansion=expanded;
     for(let i=0;i<town.length;i++){
       const [x,z,w,d,h,rot]=town[i],hx=(Math.abs(Math.cos(rot))*w+Math.abs(Math.sin(rot))*d)/2,hz=(Math.abs(Math.sin(rot))*w+Math.abs(Math.cos(rot))*d)/2;
-      const record={id:i,x,z,hx,hz,w,d,rot,h,health:100,collapsed:false,ranges:[],blockers:[],obstacles:[]};damageBuildings.push(record);activeDamage=record;
+      const ruined=i%4===1||i%4===2||i===10||i===13;const record={id:i,x,z,hx,hz,w,d,rot,h,ruined,solid:!ruined,health:100,collapsed:false,ranges:[],blockers:[],obstacles:[],breaches:[],scars:[],wallHits:{},patches:[]};damageBuildings.push(record);activeDamage=record;
       const b0=blockers.length,o0=obstacles.length;
-      if(i%4===1||i%4===2||i===10||i===13)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);
+      if(i>=30)outerHouse(...town[i],ruined);else if(ruined)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);
       record.blockers=blockers.slice(b0);record.obstacles=obstacles.slice(o0);activeDamage=null;
     }
-    // Collapse changes the same render, collision and navigation data; the
-    // original meshes stay batched, so intact town draw calls do not multiply.
+    // Local breach damage: keep every unaffected wall, upper floor and roof.
     root.userData.damageBuildings=damageBuildings;
-    root.userData.collapseBuilding=record=>{
-      if(record.collapsed)return false;
-      record.collapsed=true;record.health=0;
-      for(const range of record.ranges){
-        const a=range.geometry.attributes.position;
-        for(let i=range.start;i<range.start+range.count;i++)a.setXYZ(i,record.x,-5,record.z);
-        a.needsUpdate=true;
+    const scorchMat=new THREE.MeshBasicMaterial({map:blastMark(),transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+    const interiorMat=surface('plaster',0xc0b4a1);
+    function removeCollider(m){const i=blockers.indexOf(m);if(i>=0)blockers.splice(i,1);m.removeFromParent();m.geometry.dispose();}
+    function rebuildMovement(r){
+      for(const o of r.obstacles){const n=obstacles.indexOf(o);if(n>=0)obstacles.splice(n,1)}
+      r.obstacles=[];
+      const add=(x,z,hx,hz,npcOnly=false)=>{const o={x,z,hx,hz,npcOnly};obstacles.push(o);r.obstacles.push(o)};
+      add(r.x,r.z,r.hx,r.hz,true); // NPCs stay outdoors; player enters breaches.
+      for(const axis of [0,2])for(const sign of [-1,1]){
+        const c=axis===0?r.z:r.x,half=axis===0?r.hz:r.hx,normal=axis===0?r.x+sign*r.hx:r.z+sign*r.hz;
+        const open=r.breaches.filter(b=>b.axis===axis&&b.sign===sign).map(b=>[b.center-1.10,b.center+1.10]);
+        const oldRoom=enterableRuins.find(a=>a.x===r.x&&a.z===r.z);
+        if(oldRoom?.doors?.length)for(const door of oldRoom.doors){
+          const n=axis===0?door.x:door.z,t=axis===0?door.z:door.x;if(Math.abs(n-normal)<2.0)open.push([t-.96,t+.96]);
+        }
+        open.sort((a,b)=>a[0]-b[0]);let end=c-half;
+        const segment=(a,b)=>{if(b-a<.04)return;const mid=(a+b)/2,span=(b-a)/2;axis===0?add(normal-sign*.18,mid,.20,span):add(mid,normal-sign*.18,span,.20);};
+        for(const [a,b] of open){segment(end,Math.min(a,c+half));end=Math.max(end,b)}segment(end,c+half);
       }
-      for(const mesh of record.blockers){const i=blockers.indexOf(mesh);if(i>=0)blockers.splice(i,1);mesh.removeFromParent();mesh.geometry.dispose();}
-      for(const o of record.obstacles){const i=obstacles.indexOf(o);if(i>=0)obstacles.splice(i,1);}
-      const room=enterableRuins.findIndex(r=>r.x===record.x&&r.z===record.z);if(room>=0)enterableRuins.splice(room,1);
-      const rng=seeded(193900+record.id),parts=[];
-      for(let j=0;j<(quality==='performance'?48:76);j++){
-        const a=rng()*2*P,r=Math.sqrt(rng()),px=record.x+Math.cos(a)*record.hx*r*.92,pz=record.z+Math.sin(a)*record.hz*r*.92;
-        const sz=.16+rng()*.45,g=new THREE.DodecahedronGeometry(1,0);g.scale(sz*(1.1+rng()),sz*.45,sz*(.85+rng()*.7));g.rotateY(rng()*P);g.translate(px,.08+sz*.25+(1-r)*.22,pz);shadeGeo(g,()=>.65+rng()*.30);
-        parts.push(g.index?g.toNonIndexed():g);
+      // Retain internal physical obstacles of already enterable ruined rooms.
+      for(const o of r.internalObstacles||[]){obstacles.push(o);r.obstacles.push(o)}
+    }
+    function rebuildSolidWalls(r){
+      for(const m of r.blockers)removeCollider(m);r.blockers=[];
+      if(r.inner){r.inner.traverse(o=>{if(o.isMesh)o.geometry.dispose()});r.inner.removeFromParent()}
+      const inner=new THREE.Group();r.inner=inner;root.add(inner);
+      for(const axis of [0,2])for(const sign of [-1,1]){
+        const c=axis===0?r.z:r.x,half=axis===0?r.hz:r.hx,normal=axis===0?r.x+sign*r.hx:r.z+sign*r.hz;
+        const holes=r.breaches.filter(b=>b.axis===axis&&b.sign===sign).map(b=>[b.center-1.10,b.center+1.10]).sort((a,b)=>a[0]-b[0]);let end=c-half;
+        const wall=(a,b,y0,y1)=>{
+          if(b-a<.03||y1-y0<.03)return;
+          const mid=(a+b)/2,len=b-a,hh=y1-y0,w=axis===0?.28:len,d=axis===0?len:.28;
+          const geo=boxGeometry(w,hh,d),m=new THREE.Mesh(geo,interiorMat);m.position.set(axis===0?normal-sign*.17:mid,y0+hh/2,axis===0?mid:normal-sign*.17);inner.add(m);
+          const hit=new THREE.Mesh(new THREE.BoxGeometry(w,hh,d),colliderMat);hit.position.copy(m.position);root.add(hit);blockers.push(hit);r.blockers.push(hit);
+        };
+        for(const [a,b] of holes){wall(end,a,0,r.h);wall(a,b,2.42,r.h);end=Math.max(end,b)}wall(end,c+half,0,r.h);
       }
-      const rubble=mergeGeometries(parts,false);for(const g of parts)g.dispose();const mesh=new THREE.Mesh(rubble,rubbleStone);mesh.name='Collapsed building rubble';mesh.receiveShadow=true;mesh.castShadow=true;root.add(mesh);record.rubble=mesh;return true;
+    }
+    function clipRanges(r,lo,hi){
+      for(const range of r.ranges){
+        const source=range.cut||range.geometry,first=range.cut?0:range.start,n=range.cut?range.cut.attributes.position.count:range.count;
+        if(n===0||!rangeIntersects(source,first,n,lo,hi))continue;
+        const cut=cutBox(source,lo,hi,first,n);
+        if(range.cut)range.cut.dispose();
+        else{const a=range.geometry.attributes.position;for(let j=range.start;j<range.start+range.count;j++)a.setXYZ(j,r.x,-5,r.z);a.needsUpdate=true}
+        range.cut=cut;
+      }
+      for(const mesh of r.patches){mesh.removeFromParent();mesh.geometry.dispose()}r.patches=[];
+      const groups=new Map();for(const q of r.ranges)if(q.cut?.attributes.position.count){const list=groups.get(q.mat)||[];list.push(q.cut);groups.set(q.mat,list)}
+      for(const [mat,list] of groups){const g=mergeGeometries(list);const m=new THREE.Mesh(g,mat);m.castShadow=true;m.receiveShadow=true;root.add(m);r.patches.push(m)}
+    }
+    root.userData.damageBuilding=(r,pos,kind)=>{
+      const dx=pos.x-r.x,dz=pos.z-r.z;
+      const axis=Math.abs(Math.abs(dx)-r.hx)<Math.abs(Math.abs(dz)-r.hz)?0:2,sign=(axis===0?dx:dz)>=0?1:-1;
+      const c=axis===0?r.z:r.x,half=axis===0?r.hz:r.hx,normal=axis===0?r.x+sign*r.hx:r.z+sign*r.hz;
+      const center=THREE.MathUtils.clamp(axis===0?pos.z:pos.x,c-half+1.28,c+half-1.28);
+      const key=axis+':'+sign+':'+Math.round((center-c)/2.3);
+      r.health=Math.max(1,r.health-(kind==='grenade'?24:40));r.wallHits[key]=(r.wallHits[key]||0)+1;
+      if(r.scars.length<6){const scar=new THREE.Mesh(new THREE.PlaneGeometry(2.9,2.5),scorchMat);scar.position.set(axis===0?normal+sign*.20:center,1.25,axis===0?center:normal+sign*.20);if(axis===0)scar.rotation.y=sign*P/2;else if(sign<0)scar.rotation.y=P;root.add(scar);r.scars.push(scar)}
+      if(kind==='grenade'&&r.wallHits[key]<2)return 'damaged';
+      if(r.breaches.some(b=>b.axis===axis&&b.sign===sign&&Math.abs(b.center-center)<2.35))return 'damaged';
+      if(r.breaches.length>=4)return 'damaged';
+      r.breaches.push({axis,sign,center,normal});
+      // The aperture has a flush floor and a narrow broken crown.
+      const lo=axis===0?[normal-1.0,-.12,center-1.10]:[center-1.10,-.12,normal-1.0];
+      const hi=axis===0?[normal+1.0,2.42,center+1.10]:[center+1.10,2.42,normal+1.0];
+      clipRanges(r,lo,hi);
+      for(const scar of r.scars){scar.removeFromParent();scar.geometry.dispose()}r.scars=[];
+      if(!r.internalObstacles)r.internalObstacles=r.obstacles.filter(o=>!o.npcOnly&&o.hx<r.hx-.3&&o.hz<r.hz-.3&&Math.abs(o.x-r.x)+o.hx<r.hx-.55&&Math.abs(o.z-r.z)+o.hz<r.hz-.55);
+      rebuildMovement(r);
+      if(r.solid)rebuildSolidWalls(r);
+      else{
+        for(const old of [...r.blockers]){
+          old.updateMatrixWorld(true);let g=old.geometry.clone().applyMatrix4(old.matrixWorld);if(g.index){const n=g.toNonIndexed();g.dispose();g=n}
+          if(!rangeIntersects(g,0,g.attributes.position.count,lo,hi)){g.dispose();continue}
+          const cut=cutBox(g,lo,hi);g.dispose();removeCollider(old);r.blockers.splice(r.blockers.indexOf(old),1);
+          if(cut.attributes.position.count){const m=new THREE.Mesh(cut,colliderMat);root.add(m);blockers.push(m);r.blockers.push(m)}else cut.dispose();
+        }
+      }
+      if(!enterableRuins.some(a=>a.x===r.x&&a.z===r.z))enterableRuins.push({x:r.x,z:r.z,hx:r.hx,hz:r.hz,w:r.w,d:r.d,rot:r.rot,doors:[]});
+      const room=enterableRuins.find(a=>a.x===r.x&&a.z===r.z);room.doors.push({x:axis===0?normal+sign*1.4:center,z:axis===0?center:normal+sign*1.4});
+      // Fractured masonry and splinters at sides, never in the traversable opening.
+      const parts=[],rng=seeded(194421+r.id*13+r.breaches.length);
+      for(let i=0;i<15;i++){
+        const edge=(i%2?1:-1)*(1.13+rng()*.35),height=i<5?1.8+rng()*.62:rng()*.25,size=.06+rng()*.13;
+        const g=new THREE.DodecahedronGeometry(1,0);g.scale(size*1.5,size*.8,size);g.translate(axis===0?normal+sign*.07:center+edge,height,axis===0?center+edge:normal+sign*.07);shadeGeo(g,()=>.7+rng()*.23);parts.push(g.index?g.toNonIndexed():g);
+      }
+      const m=new THREE.Mesh(mergeGeometries(parts),rubbleStone);for(const g of parts)g.dispose();root.add(m);
+      return 'breach';
     };
     church(-40,-60);
 
@@ -1005,7 +1142,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   // Distant soft silhouettes outside collision limits hide the hard horizon.
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.
-  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);if(combined&&river){let offset=0;for(const g of geos){const count=g.attributes.position.count,id=g.userData.damageId;if(id!==undefined)damageBuildings[id].ranges.push({geometry:combined,start:offset,count});offset+=count;}}for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
+  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);if(combined&&river){let offset=0;for(const g of geos){const count=g.attributes.position.count,id=g.userData.damageId;if(id!==undefined)damageBuildings[id].ranges.push({geometry:combined,start:offset,count,mat});offset+=count;}}for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
   // Atmospheric gradient and soft layered cloud fields, no external sky requests.
   const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(river?0x788b96:0x628bae)},horizon:{value:new THREE.Color(river?0xc6c9c5:0xd6dbd3)},cloud:{value:new THREE.Color(river?0xaaaeb0:0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
   root.userData.layout={buildings,hedgerowInstances:leafInstances.length,colliders:blockers.length,spawn:{x:0,z:0},roads:river?'river-town':'crossroads'};

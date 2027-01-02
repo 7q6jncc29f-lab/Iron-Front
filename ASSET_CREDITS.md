@@ -99,3 +99,7 @@ All new signs, architecture meshes, road details and weathering shaders are orig
 ## Part 1D.19 — Shopfronts, timber gables and road wear
 
 All new window, timber, roof, road and masonry details are original procedural art using the existing CC0 material maps. No new external assets.
+
+## Part 1D.21 — Outer districts, localized breaches, launcher and first aid
+
+New building geometry, debris, breach clipping, medical pouch props and launcher viewmodel are original procedural assets. Existing CC0 material maps and original explosion audio reused; no new third-party assets.

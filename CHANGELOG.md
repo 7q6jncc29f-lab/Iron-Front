@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.21 expanded town, localized destruction, bazooka and first aid
+- River Town only: 90 house footprints, six outer blocks, connecting carriageways and damaged architecture, original procedural debris. Local wall damage replaces whole-house removal; grenades scar then breach after repeated local impacts, shells/launcher can breach immediately. Clipped geometry and synchronized movement/projectile collision, preserved upper structure. Free M1 Bazooka with projectile collision and tank damage, and 18 randomly placed collectable first-aid packs. No save schema changes; other missions retain the original arsenal.
+
 ## 2027-01-02 — Part 1D.20 expanded River Town infantry and active armour
 - River Town only: 12/30/36 infantry and 1/2/3 active optional tanks by difficulty, distributed staging, mixed roster, collision-checked short tank patrols, independent turrets, bounded shared firing interval, compact armour geometry, active tank HUD and briefing. Other missions and save schema unchanged.
 

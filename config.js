@@ -21,5 +21,6 @@ export const WEAPONS=[
  {id:'type100',name:'Type 100',nation:'Japan',klass:'SMG',cost:1250,mag:30,stock:210,dmg:25,rpm:450,reload:2.2,spread:.026,auto:true},
  {id:'bar',name:'Browning BAR',nation:'United States',klass:'Automatic rifle',cost:1500,mag:20,stock:180,dmg:42,rpm:520,reload:2.8,spread:.02,auto:true},
  {id:'stg44',name:'StG 44',nation:'Germany',klass:'Assault rifle',cost:1750,mag:30,stock:240,dmg:34,rpm:530,reload:2.3,spread:.018,auto:true},
+ {id:'bazooka',name:'M1 Bazooka',nation:'United States',klass:'Launcher',cost:0,mag:1,stock:8,dmg:500,rpm:24,reload:2.8,spread:0,auto:false,riverOnly:true},
  {id:'mg42',name:'MG 42',nation:'Germany',klass:'Machine gun',cost:2300,mag:75,stock:300,dmg:30,rpm:1100,reload:4.2,spread:.048,auto:true},
 ];

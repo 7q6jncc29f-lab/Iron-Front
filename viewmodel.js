@@ -151,6 +151,7 @@ const looks={
  mp40:{kind:'tube',stock:'wire',load:'bottom',length:.72},ppsh:{kind:'compact',stock:'wood',load:'drum',length:.82},
  beretta:{kind:'compact',stock:'wood',load:'bottom',length:.94},type100:{kind:'compact',stock:'wood',load:'side',length:.84},
  bren:{kind:'heavy',stock:'wood',load:'top',length:1.12},bar:{kind:'heavy',stock:'wood',load:'bottom',length:1.05},
+ bazooka:{kind:'launcher',stock:'none',load:'rocket',length:1.15},
  stg44:{kind:'heavy',stock:'wood',load:'curved',length:.88},mg42:{kind:'heavy',stock:'wood',load:'drum',length:1.24}
 };
 const ease=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)};
@@ -165,11 +166,16 @@ export function createCampaignWeaponView(id,quality='balanced',bayonet=false){
   const compact=p.kind==='compact'||p.kind==='tube',heavy=p.kind==='heavy',tubeBody=p.kind==='tube',length=p.length;
   const tip=-.93*length,fore=-.49*length,receiver=heavy?.072:.052;
   const steel=[],wood=[],edges=[],dark=[];
-  if(p.stock==='wood'){
+  if(p.kind==='launcher'){
+   steel.push(cylinder(0,.035,-.08,.072,.072,1.37,n),cylinder(0,.035,-.74,.083,.083,.055,n),cylinder(0,.035,.57,.085,.085,.055,n));
+   dark.push(cylinder(0,.035,-.772,.058,.058,.008,n),rounded(0,-.075,.07,.09,.12,.12,.009));
+   edges.push(rounded(-.09,.10,-.28,.04,.10,.08,.005),rounded(-.09,.15,-.28,.065,.025,.07,.003));
+  }else if(p.stock==='wood'){
    wood.push(loft([[.72,-.18,.004,.004],[.64,-.17,.055,.074],[.42,-.145,.053,.07],[.23,-.083,.049,.052],[.04,-.035,.045,.04],[-.15,-.035,.045,.04],[fore,-.030,compact?.034:.048,.031],[fore-.06,-.026,.005,.005]],n));
   }else{
    steel.push(tube([V(-.043,-.03,.12),V(-.047,-.08,.48),V(-.026,-.11,.63)],[.010,.010,.010],n,5),tube([V(.043,-.03,.12),V(.047,-.08,.48),V(.026,-.11,.63)],[.010,.010,.010],n,5),rounded(0,-.11,.65,.065,.14,.025,.007));
   }
+  if(p.kind!=='launcher'){
   if(tubeBody)steel.push(cylinder(0,.035,-.155,.041,.043,.48,n));
   else steel.push(rounded(0,.03,-.065,receiver*1.55,heavy?.106:.073,compact?.39:.31,.012));
   steel.push(cylinder(0,.044,(tip+fore)/2,.013,.017,Math.abs(tip-fore),n),cylinder(0,.044,tip+.025,.022,.023,.052,n));
@@ -180,9 +186,10 @@ export function createCampaignWeaponView(id,quality='balanced',bayonet=false){
   dark.push(rounded(0,.104,tip+.11,.009,.019,.019,.002),rounded(0,.089,.085,.036,.010,.022,.002),cylinder(0,.044,tip-.003,.012,.012,.003,n));
   edges.push(rounded(.04,.041,-.05,.012,.018,.125,.003),rounded(-.04,.025,-.11,.008,.012,.10,.002));
   if(heavy)edges.push(rounded(-.061,-.025,fore+.055,.023,.05,.10,.006));
+  }
   batch(rifle,wood,m.wood);batch(rifle,steel,m.steel);batch(rifle,dark,m.dark);batch(rifle,edges,m.edge);
   const left=hand(root,true,n,m),right=hand(root,false,n,m),leftSleeve=sleeve(root,n,m),rightSleeve=sleeve(root,n,m);
-  const muzzle=new THREE.Object3D();muzzle.position.set(0,.044,tip-.012);rifle.add(muzzle);
+  const muzzle=new THREE.Object3D();muzzle.position.set(0,.044,p.kind==='launcher'?-.78:tip-.012);rifle.add(muzzle);
   const flash=new THREE.Sprite(new THREE.SpriteMaterial({map:m.flash,color:0xffebbc,transparent:true,opacity:1,depthWrite:false,depthTest:false,blending:THREE.AdditiveBlending,toneMapped:false}));flash.visible=false;flash.scale.set(.40,.40,1);muzzle.add(flash);flash.renderOrder=5;
   const smoke=Array.from({length:2},()=>{const mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:m.smoke,color:0xb5b5a6,depthWrite:false,transparent:true,opacity:0}));mesh.visible=false;root.add(mesh);return {mesh,ttl:0}});
   r={root,rifle,left,right,leftSleeve,rightSleeve,muzzle,flash,smoke,flashTTL:0,adsBlend:0,reloadPose:0,age:0,quality};
@@ -198,7 +205,8 @@ export function createCampaignWeaponView(id,quality='balanced',bayonet=false){
  const feed=new THREE.Group();r.rifle.add(feed);
  const isInternal=p.load==='internal',socket=p.load==='top'?V(0,.14,-.13):p.load==='side'?V(-.12,.015,-.10):V(0,-.13,-.14);
  if(isInternal)socket.set(0,.115,-.035);
- if(p.load==='drum')batch(feed,[cylinder(0,-.01,0,.09,.09,.055,n)],m.steel);
+ if(p.load==='rocket'){socket.set(0,.035,.63);batch(feed,[cylinder(0,0,0,.036,.036,.29,n)],m.edge);}
+ else if(p.load==='drum')batch(feed,[cylinder(0,-.01,0,.09,.09,.055,n)],m.steel);
  else if(p.load==='curved')batch(feed,[tube([V(0,0,0),V(0,-.085,.01),V(0,-.17,.055)],[.032,.034,.033],n,7)],m.steel);
  else batch(feed,[rounded(0,0,0,isInternal?.044:.056,isInternal?.049:.17,.063,.006)],isInternal?m.edge:m.steel);
  if(p.load==='top')feed.rotation.z=Math.PI;
@@ -226,7 +234,7 @@ export function poseCampaignWeaponView(r,dt,state){
  const exit=r.profile.load==='top'?V(.015,.18,.04):r.profile.load==='side'?V(-.16,-.04,.06):r.profile.load==='internal'?V(-.075,.16,.12):V(-.045,-.18,.09);
  r.feedTravel=travel;r.feed.position.copy(r.socket).addScaledVector(exit,travel);
  r.feed.rotation.copy(r.feedRot);r.feed.rotation.x+=travel*.22;
- r.feed.visible=r.profile.load!=='internal'||active&&t>.20&&t<.77;
+ r.feed.visible=!['internal','rocket'].includes(r.profile.load)||active&&t>.20&&t<.77;
  const reach=active?ease(.05,.27,t)*(1-ease(.78,.98,t)):0;
  const grip=V(-.014,-.055,r.gripZ),target=r.feed.position.clone().add(V(-.033,-.034,.025));
  r.left.position.copy(grip).lerp(target,reach);r.left.rotation.set(-.08+reach*.62,-reach*.62,.1-reach*.24);
