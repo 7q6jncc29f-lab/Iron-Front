@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.20 — Distributed infantry and active armour (tested and deployed)
+**Current subtask:** 1D.21 — Expanded town, localized breaches, bazooka and first aid (tested and deployed)
 
-**Status:** Expanded River Town infantry and active tank patrols deployed as Iron Front 1D.20; physical iPhone acceptance still pending.
+**Status:** Larger River Town, localized wall damage, player bazooka and first aid deployed as Iron Front 1D.21; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -229,3 +229,13 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - Unit suite 15/15; syntax/diff passed. Chromium actual River Town regression: Standard 30 opponents, 2 registered tanks with distinct patrols, 240 draw calls/701112 triangles in test view; moving armour checked, 23 infantry reached near bank and 16 crossed during observation, minimum separation 1.12. All 30 actual raycast eliminations, bridge traversal, victory and independent persistent records passed. Recruit and Veteran actual roster counts verified, including third tank distinct lateral patrol. Destruction regression (actual grenade/tank-shell building collapse), cover/stance, smoke/resupply, Crossroads 20-enemy campaign and Survival regression passed. Physical iPhone hardware remains untested; armour is original simplified procedural art, not full vehicle navigation or physics.
 - Hosted source `de3414d1a2dc6887c8badba5906df7d6ee47a55e`; deployment `appgdep_6b392ba107588191a6c2b59d8fd2f8c6` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and complete asset tree matched tested source byte-for-byte. Same owner-private origin and save keys retained. Previous Site source `db6b9cc823044b176657172ee91c26bc3d1eaa95` available for rollback.
 - Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; no production or other campaign changes. Next: validate iPhone frame rate, refine vehicle visual detail and encounter balance from play feedback.
+
+
+## Part 1D.21 — Expanded town, localized breaches, bazooka and first aid
+- Tested code `a979e47cbf511e2d8a136ca2a4e5430f2dfaba40`; rollback branch `backup/pre-1d21-9a19015` points to prior progress checkpoint `9a19015cdb71b0d2f7ac809ddf8b7db9190a777e`.
+- Stone Crossing only: tripled house count (30 to 90, plus original church), 60 outer houses of which 30 are ruined, 540 additional rubble fragments, six outer blocks and connecting streets. Built-up footprint enlarged within existing world bounds. Compact procedural outer architecture preserves render budget, not full scanned terrain.
+- Localized deformation replaces whole-building collapse. First grenade scars masonry; a repeated local grenade or shell/launcher opens a ground-level aperture. Actual render-triangle clipping retains unaffected upper surfaces; projectile colliders and movement wall segments update, including player walk-through and retained surrounding cover. Maximum four openings per house; NPCs continue to route outside. No full structural physics, upper-floor traversal or climbing animation; walk/crouch through the aperture.
+- Free River Town-only M1 Bazooka, dedicated original launcher viewmodel, reload, projectile collision and direct-hit enemy tank destruction. 18 randomized reachable first-aid packages per run, each up to 35 HP, retained if full health; reset on new run. Existing saves and original arsenal in Crossroads/Survival preserved.
+- Unit suite 15/15; syntax/diff checks passed. Chromium actual destruction suite: 90 buildings, first grenade damage and second breach, verified remaining upper geometry and open rays/player traversal; real tank-shell breaches, actual armoury equip and projectile destroying tank, launcher opening a house breach, health pack collection/cap, melee/bayonet/restart. River Town browser regression: 90 house footprints, 30 ruined outer houses, 540 fragments, Standard 30 infantry/2 tanks, recruit 12/1, veteran 36/3, bridge navigation and 30 real raycast eliminations/persistent victory. 265 draw calls/782236 triangles in Standard test scene. Cover/stance, smoke/resupply, Crossroads and Survival regression suites passed.
+- Hosted source `023cd8a7d45b445e9911301bfe54773b0e8a597e`; deployment `appgdep_6b392f1574448191b4bb6c7502fec6ca` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and complete asset tree matched tested source byte-for-byte; same owner-private origin and save keys. Prior Site source `de3414d1a2dc6887c8badba5906df7d6ee47a55e` available for rollback.
+- Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; no production or other campaign changes. Physical iPhone performance remains untested. Next: validate hardware and refine expanded districts, breach edge art and tank effects.
