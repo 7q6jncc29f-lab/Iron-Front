@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.11 battlefield audio and persistent casualties
+- Normandy campaign explosions now use a fuller original sample, stronger gain and distance/panning, with three short positional defeat cries. Existing SFX slider, compression and voice limits remain. Enemy infantry collapse, leave combat immediately, and stay visible through the mission; settled poses stop updating and cleanup occurs at mission end/restart. No save schema or other campaign changes.
+
 ## 2027-01-02 — Part 1D.10 cover, crouch and prone
 - Three walkable River Town fighting ditches cut into terrain with ramped ends and actual height/raycast geometry; five raised sandbag cover positions. Separate mobile/keyboard/controller crouch and prone toggles, smooth camera transition and stance-dependent mobility and target height. Direct-fire segment clipping prevents stale visibility and solid corner hits. Existing saved progression and other theatres preserved. Versioned app metadata and manifest added.
 

@@ -141,7 +141,7 @@ window.testGame={
     for(const [i,f] of friends.entries()){f.mesh.position.set(0,0,30+i*3);f.attackCD=1e6;}
     scene.updateMatrixWorld(true);return this.combatInspect()
   },
-  combatInspect(){const a=enemies[0];return {enemy:a?{x:a.mesh.position.x,z:a.mesh.position.z,hp:a.health,cd:a.attackCD,hit:a.periodRig?.hit,clear:!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7),sight:campaignSight(a.mesh.position,player)}:null,playerHp:player.hp,fallen:fallen.map(f=>({t:f.t,angle:f.a.mesh.rotation.z,attached:!!f.a.mesh.parent,registered:shootables.some(o=>o.userData.actor===f.a)})),navigation:campaignNav?.stats(),allSafe:[...enemies,...friends].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7)),group:campaign?.group}},
+  combatInspect(){const a=enemies[0];return {enemy:a?{x:a.mesh.position.x,z:a.mesh.position.z,hp:a.health,cd:a.attackCD,hit:a.periodRig?.hit,clear:!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7),sight:campaignSight(a.mesh.position,player)}:null,playerHp:player.hp,fallen:fallen.map(f=>({t:f.t,settled:f.settled,angle:f.a.mesh.rotation.z,attached:!!f.a.mesh.parent,registered:shootables.some(o=>o.userData.actor===f.a)})),navigation:campaignNav?.stats(),allSafe:[...enemies,...friends].every(a=>!nearObstacle(a.mesh.position.x,a.mesh.position.z,.7)),group:campaign?.group}},
   enableEnemyMovement(){enemies[0].speed=2.2;enemies[0].attackCD=1e6;},
   hitFixture(){const a=enemies[0];actorDamage(a,12,'player');return this.combatInspect()},
   killFixture(){actorDamage(enemies[0],999,'player',true);return this.combatInspect()},
@@ -166,6 +166,7 @@ window.testGame={
   controls:()=>({ads:adsHeld,mx:input.mx,my:input.my,lx:input.lx,ly:input.ly,queued:input.fireQueued,settings:{...controlSettings},ratio:renderer.getPixelRatio(),resolution:{...resolutionState},canvas:[renderer.domElement.width,renderer.domElement.height],gameFire:input.gameFire,sprint:input.sprint}),
   simulateSlowFrames(){for(let i=0;i<100;i++)measureFrame(50);return this.controls()},
   audio:()=>inspectAudio(),
+  testBlast(){playExplosionSound(new THREE.Vector3(player.x,0,player.z));return inspectAudio()},
   fixtureEquip(id){equipGun(WEAPONS.find(w=>w.id===id),false)},
   selectQuality(mode){graphicsMode=mode;updateQuality();realRender(scene,camera)},
 };`;
@@ -356,13 +357,14 @@ async function campaignPlay(browser,url){
    assert.ok(state.alive>0,JSON.stringify(state));assert.equal((await mission()).campaign.stage,1);
    await page.evaluate(()=>testGame.arrange());if((await snap(page)).ammo===0)await step(page,2.6);const prev=(await snap(page)).killsThisRun;await pressTrigger(page);assert.equal((await snap(page)).killsThisRun,prev+1);
   }
+  await step(page,5);const corpses=await page.evaluate(()=>testGame.combatInspect().fallen);assert.equal(corpses.length,20);assert.ok(corpses.every(f=>f.settled&&f.attached&&!f.registered));
   m=await mission();assert.equal(m.campaign.group,1);assert.equal(m.campaign.stage,2);assert.equal(m.campaign.pending,0);assert.equal(m.campaign.spawned,20);assert.deepEqual(m.marker,[28,.08,-21]);
   assert.equal(m.results.completed,0);assert.equal((await snap(page)).save.best,0);
   // Controlled positioning at last objective start; actual movement along the entire east road.
   await page.evaluate(()=>testGame.missionPosition(0,-21));await capture('campaign-evacuation');await page.keyboard.down('d');await step(page,4.65);await page.keyboard.up('d');
   m=await mission();assert.equal(m.campaign.outcome,'victory',JSON.stringify(m));assert.equal(m.results.completed,1);assert.equal(m.results.last.kills,20);assert.equal((await snap(page)).gameRunning,false);assert.equal(await page.locator('#resultTitle').textContent(),'MISSION COMPLETE');assert.equal(m.marker,null);assert.equal((await snap(page)).save.best,0);const credits=(await snap(page)).save.credits;assert.ok(credits>=123+250+20*65);await capture('campaign-victory');
   await step(page,1);assert.equal((await mission()).results.completed,1);assert.equal((await snap(page)).save.credits,credits);
-  await page.locator('#resultRestart').click();m=await mission();assert.equal(m.campaign.stage,0);assert.equal((await snap(page)).player.hp,100);assert.equal((await snap(page)).ammo,8);
+  await page.locator('#resultRestart').click();m=await mission();assert.equal(m.campaign.stage,0);assert.equal((await page.evaluate(()=>testGame.combatInspect())).fallen.length,0);assert.equal((await snap(page)).player.hp,100);assert.equal((await snap(page)).ammo,8);
   await page.evaluate(()=>testGame.damagePlayer(100));assert.equal(await page.locator('#resultTitle').textContent(),'MISSION FAILED');assert.equal((await mission()).results.defeated,1);await capture('campaign-defeat');
   await page.locator('#resultMenu').click();assert.equal(await page.locator('#screen').isVisible(),true);assert.equal(await page.locator('#resultPanel').isVisible(),false);assert.match(await page.locator('#missionRecord').textContent(),/1 completed/);
   await page.locator('#modeSurvival').click();await page.locator('#deploy').click();assert.equal((await snap(page)).round,1);assert.equal((await mission()).campaign,null);
@@ -485,7 +487,7 @@ async function campaignCombat(browser,url){
  const {page,errors}=await newGame(browser,url,'blocked',{campaign:true,mobile:true,quality:'performance',viewport:{width:390,height:844}});
  const inspect=()=>page.evaluate(()=>testGame.combatInspect());
  try{
-  await page.locator('#deploy').click();await page.keyboard.down('w');await step(page,3.4);await page.keyboard.up('w');await step(page,.15);
+  await page.locator('#deploy').click();await page.waitForFunction(()=>testGame.audio().state==='running'&&testGame.audio().effects.length===4);const blast=await page.evaluate(()=>testGame.testBlast());assert.equal(blast.lastBlastClip,'blast');assert.ok(blast.lastBlastGain>1.5);await page.keyboard.down('w');await step(page,3.4);await page.keyboard.up('w');await step(page,.15);
   let state=await page.evaluate(()=>testGame.combatFixture());assert.ok(state.enemy.clear);assert.equal(state.enemy.sight,false,JSON.stringify(state));const hp=state.playerHp;
   await step(page,2);state=await inspect();assert.equal(state.playerHp,hp);assert.ok(state.enemy.cd<=0,'wall should prevent enemy firing');
   await page.evaluate(()=>testGame.enableEnemyMovement());let maxZ=0,visible=false;
@@ -495,9 +497,9 @@ async function campaignCombat(browser,url){
   await page.evaluate(()=>testGame.damageFromEnemy());assert.ok(Number(await page.locator('#damageDirection').evaluate(e=>e.style.opacity))>.5);
   await step(page,1.2);assert.equal(await page.locator('#damageDirection').evaluate(e=>e.style.opacity),'0');
   state=await page.evaluate(()=>testGame.hitFixture());assert.equal(state.enemy.hit,1);await step(page,.12);state=await inspect();assert.ok(state.enemy.hit>0&&state.enemy.hit<1);
-  state=await page.evaluate(()=>testGame.killFixture());assert.equal(state.fallen.length,1);assert.equal(state.fallen[0].registered,false);assert.equal(state.fallen[0].attached,true);assert.match(await page.locator('#hitlabel').textContent(),/ENEMY DOWN/);
-  await step(page,.35);state=await inspect();assert.ok(Math.abs(state.fallen[0].angle)>.5);await step(page,4.8);assert.equal((await inspect()).fallen.length,0);
-  assert.deepEqual(errors,[]);console.log('PASS: directional damage indicator, non-gory hit reaction, immediate hitbox removal and bounded fall animation/disposal');
+  state=await page.evaluate(()=>testGame.killFixture());assert.equal(state.fallen.length,1);assert.equal(state.fallen[0].registered,false);assert.equal(state.fallen[0].attached,true);assert.match(await page.locator('#hitlabel').textContent(),/ENEMY DOWN/);const cry=await page.evaluate(()=>testGame.audio());assert.ok(cry.cries>0&&cry.lastCryGain>.2);
+  await step(page,.35);state=await inspect();assert.ok(Math.abs(state.fallen[0].angle)>.5);await step(page,4.8);state=await inspect();assert.equal(state.fallen.length,1);assert.ok(state.fallen[0].settled&&state.fallen[0].attached&&!state.fallen[0].registered);const frozen=state.fallen[0];await step(page,2);assert.deepEqual((await inspect()).fallen[0],frozen);await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();assert.equal((await inspect()).fallen.length,0);
+  assert.deepEqual(errors,[]);console.log('PASS: directional damage indicator, non-gory hit reaction, immediate hitbox removal and settled persistent fall and restart cleanup');
  }finally{await page.close()}
 }
 async function audioUnlock(browser,url){

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { stickVector, readControlSettings, resolutionCap, adjustResolution } from './controls.js?v=1d1';
 import { MISSION, missionDefinition, DIFFICULTIES, createCampaign, squadRoster, missionObjective, objectiveDistance, stepCampaign, loadCampaignResults, saveCampaignResult, durationLabel } from './campaign.js?v=1d8';
 import { createNavigation } from './navigation.js?v=1d2';
-import { primeAudio, fireSound, blastSound, getVolume, setVolume, inspectAudio } from './audio.js?v=audio1';
+import { primeAudio, fireSound, blastSound, defeatCry, getVolume, setVolume, inspectAudio } from './audio.js?v=1d11';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d10';
@@ -260,14 +260,15 @@ function worldPos(a){return a.mesh.position}
 function distToPlayer(x,z){return Math.hypot(x-player.x,z-player.z)}
 function actorDamage(target,dmg,kind='bullet',head=false){if(!target||target.dead||target.ally)return;target.health-=dmg;if(kind==='player'){if(head&&activeMode!=='campaign')feed('HEADSHOT +25');if(activeMode==='campaign')campaignHit(head,target.health<=0,target.type==='tank'?250:head?90:65);else crossHit(head);}if(target.health<=0){killActor(target,kind,head)}else if(target.type==='soldier'){if(activeMode==='campaign'&&target.periodRig)target.periodRig.hit=1;else target.mesh.position.y=Math.min(.08,(Math.random()*.08));}}
 function killActor(target,kind='player',head=false){if(target.dead)return;target.dead=true;let wasEnemy=!target.ally;if(wasEnemy){let p=target.type==='tank'?250:head?90:65;if(kind==='player'){addPoints(p);killsThisRun++;save.kills++;persist();feed((target.type==='tank'?'TANK DESTROYED':'ENEMY DOWN')+` +${p}`)}else{feed(target.type==='tank'?'ALLY DESTROYED ENEMY TANK':'ALLIED FORCES ELIMINATED ENEMY');}if(target.type==='tank')explosion(target.mesh.position.clone().add(new THREE.Vector3(0,1.6,0)),3.5,0xffaa56,true);else spark(target.mesh.position.clone().add(new THREE.Vector3(0,1.4,0)),0xf4a24c,12)}
- if(activeMode==='campaign'&&target.periodRig)fallCampaignActor(target);else unregisterActor(target);if(target.type==='soldier'){let arr=target.ally?friends:enemies;let idx=arr.indexOf(target);if(idx>=0)arr.splice(idx,1)}else if(target.type==='tank'){let idx=tanks.indexOf(target);if(idx>=0)tanks.splice(idx,1)}updateHud()}
+ if(activeMode==='campaign'&&target.type==='soldier'&&(target.periodRig||!target.ally)){if(!target.ally)defeatCry(spatialSound(target.mesh.position));fallCampaignActor(target);}else unregisterActor(target);if(target.type==='soldier'){let arr=target.ally?friends:enemies;let idx=arr.indexOf(target);if(idx>=0)arr.splice(idx,1)}else if(target.type==='tank'){let idx=tanks.indexOf(target);if(idx>=0)tanks.splice(idx,1)}updateHud()}
 function fallCampaignActor(a){
  a.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i>=0)shootables.splice(i,1);if(o.userData.actor===a)delete o.userData.actor}});
- a.periodRig.hit=0;poseNormandyInfantry(a,.12,false);fallen.push({a,t:0,side:a.strafe||1});
- if(fallen.length>6)unregisterActor(fallen.shift().a);
+ if(a.periodRig){a.periodRig.hit=0;poseNormandyInfantry(a,.12,false);}if(a.mixer){a.mixer.stopAllAction();mixers.delete(a.mixer);}
+ fallen.push({a,t:0,side:a.strafe||1,persistent:!a.ally,settled:false});
+ const temporary=fallen.filter(f=>!f.persistent);if(temporary.length>6){const old=temporary[0];unregisterActor(old.a);fallen.splice(fallen.indexOf(old),1);}
 }
 function clearFallen(){for(const f of fallen)unregisterActor(f.a);fallen=[]}
-function updateFallen(dt){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i];f.t+=dt;let t=clamp(f.t/.48,0,1);t=t*t*(3-2*t);if(!poseCampaignInfantryFall(f.a,f.t,f.side)){f.a.mesh.rotation.z=f.side*1.47*t;f.a.mesh.position.y=.11*t;f.a.mesh.updateMatrixWorld(true);}if(f.t>4.5){unregisterActor(f.a);fallen.splice(i,1)}}}
+function updateFallen(dt){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i];if(f.settled&&f.persistent)continue;f.t+=dt;let t=clamp(f.t/.48,0,1);t=t*t*(3-2*t);if(!poseCampaignInfantryFall(f.a,f.t,f.side)){f.a.mesh.rotation.z=f.side*1.47*t;f.a.mesh.position.y=.11*t;f.a.mesh.updateMatrixWorld(true);}if(f.t>=.94)f.settled=true;if(!f.persistent&&f.t>4.5){unregisterActor(f.a);fallen.splice(i,1)}}}
 function campaignHit(head,down,points){
  clearTimeout(hitLabelTimer);$('cross').classList.add('hit');$('cross').classList.toggle('eliminated',down);$('hitlabel').textContent=down?'ENEMY DOWN +'+points:head?'HEADSHOT':'HIT';$('hitlabel').classList.add('visible');
  hitLabelTimer=setTimeout(()=>{$('cross').classList.remove('hit','eliminated');$('hitlabel').classList.remove('visible')},down?650:230);
@@ -283,7 +284,7 @@ let hitLabelTimer=0;
 function crossHit(head=false){$('cross').classList.add('hit');$('hitlabel').textContent=head?'HEADSHOT':'HIT';$('hitlabel').classList.add('visible');clearTimeout(hitLabelTimer);hitLabelTimer=setTimeout(()=>{$('cross').classList.remove('hit');$('hitlabel').classList.remove('visible')},180)}
 function muzzle(from,to,color=0xffce77){if(effects.length>170)return;const verts=new Float32Array([from.x,from.y,from.z,to.x,to.y,to.z]);const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(verts,3));let mat=new THREE.LineBasicMaterial({color,transparent:true,opacity:.88,depthWrite:false});const line=new THREE.Line(geo,mat);scene.add(line);effects.push({mesh:line,ttl:.095,initial:.095,dispose:true})}
 function spark(pos,color=0xffbd74,n=8){for(let i=0;i<n;i++){let m=new THREE.Mesh(geomSphere(.04),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.9}));m.position.copy(pos);scene.add(m);effects.push({mesh:m,ttl:rand(.14,.35),initial:.35,vel:new THREE.Vector3(rand(-5,5),rand(0,7),rand(-5,5)),gravity:13,dispose:true})}}
-function explosion(pos,r=3,color=0xffad61,heavy=false){let m=new THREE.Mesh(geomSphere(.5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.72,depthWrite:false}));m.position.copy(pos);scene.add(m);effects.push({mesh:m,ttl:.42,initial:.42,scale:r*1.8,dispose:true});spark(pos,color,heavy?25:13);if(heavy){smokePuff(pos,r*.8,7);playExplosionSound()}else smokePuff(pos,r*.3,2);flashOpacity=Math.max(flashOpacity,heavy?.4:.17);if(heavy&&distToPlayer(pos.x,pos.z)<r*2.5)cameraShake=.23}
+function explosion(pos,r=3,color=0xffad61,heavy=false){let m=new THREE.Mesh(geomSphere(.5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.72,depthWrite:false}));m.position.copy(pos);scene.add(m);effects.push({mesh:m,ttl:.42,initial:.42,scale:r*1.8,dispose:true});spark(pos,color,heavy?25:13);if(heavy){smokePuff(pos,r*.8,7);playExplosionSound(pos)}else smokePuff(pos,r*.3,2);flashOpacity=Math.max(flashOpacity,heavy?.4:.17);if(heavy&&distToPlayer(pos.x,pos.z)<r*2.5)cameraShake=.23}
 function smokePuff(pos,size=1,count=4){
  if(graphicsMode==='performance'||effects.length>135)return;
  for(let i=0;i<count;i++){
@@ -293,7 +294,8 @@ function smokePuff(pos,size=1,count=4){
  }
 }
 function casing(){if(graphicsMode==='performance'||effects.length>125)return;const m=new THREE.Mesh(geomCyl(.035,.035,.13,6),new THREE.MeshStandardMaterial({color:0xb18a48,metalness:.65,roughness:.4}));m.position.copy(camera.position).add(new THREE.Vector3(.32,-.17,-.45).applyQuaternion(camera.quaternion));if(viewRig)m.scale.setScalar(.38);scene.add(m);effects.push({mesh:m,ttl:.38,initial:.38,vel:new THREE.Vector3(rand(.4,1.7),rand(.2,.9),rand(-.5,.5)),gravity:6,dispose:true});}
-function playExplosionSound(){blastSound()}
+function spatialSound(pos){const dx=pos.x-player.x,dz=pos.z-player.z,distance=Math.hypot(dx,dz);return {distance,pan:(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw))/Math.max(1,distance)}}
+function playExplosionSound(pos){blastSound(activeMode==='campaign'?{campaign:true,...spatialSound(pos)}:undefined)}
 let cameraShake=0;
 function shotAtPlayer(damage,source){if(player.hp<=0||player.invuln>0)return;player.hp=clamp(player.hp-damage,0,100);damageOpacity=Math.max(damageOpacity,.7);cameraShake=.08;if(activeMode==='campaign'&&source?.mesh){damageBearing={x:source.mesh.position.x,z:source.mesh.position.z};damageBearingUntil=gameTime+1.05;}updateHud();if(player.hp<=0)endGame()}
 function missileImpact(pos,power=8,enemy=true){explosion(pos,power/2,0xffae62,true);if(enemy){let d=distToPlayer(pos.x,pos.z);if(d<power)shotAtPlayer(Math.ceil((power-d)/power*29),'explosion')}else{for(let e of [...enemies,...tanks])if(!e.ally&&!e.dead){let d=Math.hypot(e.mesh.position.x-pos.x,e.mesh.position.z-pos.z);if(d<power)actorDamage(e,Math.round((power-d)/power*180),'air')}}}

@@ -1,15 +1,17 @@
 // Original sample-based game audio. No gameplay state, damage or timing logic.
 const clips=['rifle-a','rifle-b','smg-a','smg-b','heavy-a','heavy-b'];
-const sourceFiles=new Map(clips.map(name=>[name,fetch(new URL('./assets/audio/'+name+'.wav',import.meta.url)).then(r=>{
+const effects=['blast','cry-a','cry-b','cry-c'];
+const allClips=[...clips,...effects];
+const sourceFiles=new Map(allClips.map(name=>[name,fetch(new URL('./assets/audio/'+name+'.wav',import.meta.url)).then(r=>{
  if(!r.ok)throw Error('Sound HTTP '+r.status);
  return r.arrayBuffer();
 }).catch(()=>null)]));
 const KEY='iron-front-sfx-volume';
 let volume=.72;
 try{const v=localStorage.getItem(KEY);if(v!==null&&Number.isFinite(Number(v)))volume=Math.max(0,Math.min(1,Number(v)))}catch(_){}
-let ctx,master,limiter,loading,explosionBuffer,missingShot,remoteAt=-Infinity,explosionAt=-Infinity;
+let ctx,master,limiter,loading,explosionBuffer,missingShot,remoteAt=-Infinity,explosionAt=-Infinity,cryAt=-Infinity,crySerial=0;
 const decoded=new Map(),voices=new Set();
-const metrics={local:0,remote:0,sample:0,fallback:0,lastFamily:null,lastClip:null};
+const metrics={local:0,remote:0,sample:0,fallback:0,lastFamily:null,lastClip:null,blasts:0,cries:0,lastBlastGain:0,lastCryGain:0,lastBlastClip:null,lastCryClip:null};
 let serial=0;const variants=new Map();
 // Audio choices are artistic sound families, not real-world weapon recordings.
 export function soundFamily(klass){if(klass==='SMG')return 'smg';if(['LMG','Machine gun','Automatic rifle','Assault rifle'].includes(klass))return 'heavy';return 'rifle'}
@@ -21,7 +23,7 @@ function createContext(){
  ctx=new Audio();master=ctx.createGain();master.gain.value=volume;limiter=ctx.createDynamicsCompressor();
  limiter.threshold.value=-14;limiter.knee.value=18;limiter.ratio.value=8;limiter.attack.value=.002;limiter.release.value=.1;
  master.connect(limiter);limiter.connect(ctx.destination);
- loading=Promise.all(clips.map(async name=>{const bytes=await sourceFiles.get(name);if(!bytes)return;
+ loading=Promise.all(allClips.map(async name=>{const bytes=await sourceFiles.get(name);if(!bytes)return;
   try{const buffer=await new Promise((resolve,reject)=>{const p=ctx.decodeAudioData(bytes.slice(0),resolve,reject);p?.then(resolve,reject)});decoded.set(name,buffer)}catch(_){}
  }));
  return true;
@@ -65,8 +67,28 @@ export function fireSound(klass,options={}){
   }
  }catch(_){}
 }
-export function blastSound(){
- try{if(!ctx||ctx.state!=='running'||volume===0||ctx.currentTime-explosionAt<.13)return;explosionAt=ctx.currentTime;explosionBuffer??=synthetic(true);play(explosionBuffer,{gain:.42,cutoff:480})}catch(_){}
+export function blastSound(options={}){
+ try{
+  if(!ctx||ctx.state!=='running'||volume===0||ctx.currentTime-explosionAt<.13)return;
+  const campaign=!!options.campaign,d=Math.max(0,options.distance||0),sample=campaign?decoded.get('blast'):null;
+  explosionBuffer??=synthetic(true);
+  const gain=campaign?1.65/(1+d*.025):.42;
+  if(play(sample||explosionBuffer,{gain,pan:options.pan||0,cutoff:campaign?(sample?Math.max(850,9000-d*80):1800):480})){
+   explosionAt=ctx.currentTime;metrics.blasts++;metrics.lastBlastGain=gain;metrics.lastBlastClip=sample?'blast':'fallback';
+  }
+ }catch(_){}
+}
+// Short nonverbal enemy defeat effects; bounded overlap and distance, governed by SFX volume.
+export function defeatCry({distance=0,pan=0}={}){
+ try{
+  if(!ctx||ctx.state!=='running'||volume===0||distance>75||ctx.currentTime-cryAt<.18)return;
+  const key='cry-'+['a','b','c'][crySerial++%3],sample=decoded.get(key)||effects.slice(1).map(k=>decoded.get(k)).find(Boolean);
+  if(!sample)return;
+  const gain=1.25/(1+Math.max(0,distance)*.025);
+  if(play(sample,{gain,pan,remote:true,rate:.96+(crySerial%4)*.025,cutoff:Math.max(1400,10000-distance*85)})){
+   cryAt=ctx.currentTime;metrics.cries++;metrics.lastCryGain=gain;metrics.lastCryClip=key;
+  }
+ }catch(_){}
 }
 // Called only in browser regression fixtures; no debug control is exposed in the game UI.
-export function inspectAudio(){return {state:ctx?.state||'inactive',decoded:[...decoded.keys()].sort(),volume,active:voices.size,...metrics}}
+export function inspectAudio(){return {state:ctx?.state||'inactive',decoded:clips.filter(k=>decoded.has(k)).sort(),effects:effects.filter(k=>decoded.has(k)),volume,active:voices.size,...metrics}}
