@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.18 — Architectural detail and period road finish (tested and deployed)
+**Current subtask:** 1D.19 — Shopfronts, timber gables and road wear (tested and deployed)
 
-**Status:** Refined River Town architecture and road finish deployed as Iron Front 1D.18; physical iPhone acceptance still pending.
+**Status:** Expanded River Town shopfronts, damaged architecture and road wear deployed as Iron Front 1D.19; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -213,3 +213,11 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - Unit tests 14/14; syntax and diff checks passed. Actual Chromium River Town scene/regression passed (20 opponents, bridge crossing, clearances, independent persistent records). Landscape and portrait screenshots inspected. Squad render 193 draw calls, 597374 triangles in the test scene. Actual grenade/tank-shell destruction passed on two ruined buildings and a decorated intact shop, including no orphan geometry and restored traversability. Cover/stance, smoke/resupply and campaign/Survival regression suites passed. Physical iPhone Safari remains untested; shaders/mesh details are procedural, not scanned architecture.
 - Hosted source commit `5bcba043accb4b52ec78d4e1a38db4a2ea989c1f`, deployment `appgdep_6b392427b5408191a5a7484ed0b4b636` succeeded at existing owner-only URL https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 app files and complete asset tree matched tested source byte-for-byte. App title/cache-busting metadata updated; identical origin and save keys retained.
 - Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; other campaigns and main left untouched. Previous Site source `226d19445c6cbce3f1ecfc1a32e6c214aa752962` remains a rollback point. Next: improve town environmental variety and depth while preserving performance, collision and existing missions.
+
+
+## Part 1D.19 — Shopfronts, timber gables and road wear
+- Tested code `9099416b2e313f344d19908eed0b78198895e287`; rollback branch `backup/pre-1d19-79c8755` points to prior progress checkpoint `79c875524f8f70dd9767e98072ca695f1249eeee`.
+- Stone Crossing only: eight constructed multi-pane display windows, two boarded windows, six timber-framed gables, 15 detailed doorways, 45 roof repair slates, 126 decorative glass fragments, exposed brick-render shader. Road shader adds damp wheel wear and exposed stone-sett edges, eight junction aprons, and 160 shallow gutter fragments. All procedural, no new assets, movement obstacles or save changes. Shops remain closed; glass and road damp are cosmetic.
+- Unit suite 14/14; syntax and diff checks passed. Actual Chromium River Town screenshots and simulation verified geometry, route, bridge and mission persistence; squad render 197 draw calls / 600512 triangles. Destruction regression verified grenades and tank shell collapse including intact decorated shop, no orphan geometry, restored traversal, melee and restart. Cover/stance, smoke/resupply, campaign and Survival regression suites passed. First CDN attempt timed out during workspace reconnection; repeat succeeded. iPhone hardware remains untested.
+- Hosted source `db6b9cc823044b176657172ee91c26bc3d1eaa95`; deployment `appgdep_6b3927174b448191bc8fef31e41e2c35` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site, with 13 application files and all assets matching tested code byte-for-byte, same owner-private origin, save keys and storage retained. Previous Site source `5bcba043accb4b52ec78d4e1a38db4a2ea989c1f` available for rollback.
+- Main unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796` when verified; no production or other campaign changes. Next: distinctive streetscape props, deeper building interiors and less uniform road verges with continued performance checks.
