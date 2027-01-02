@@ -1,4 +1,4 @@
-IRON FRONT — NORMANDY (Part 1D.6 mixed enemy squad preview)
+IRON FRONT — NORMANDY (Part 1D.7 enemy locomotion preview)
 
 UPLOAD TO GITHUB
 1. Unzip this project on the Mac.
@@ -8,6 +8,7 @@ UPLOAD TO GITHUB
 5. Test the private development preview on iPhone Safari: https://iron-front-development-preview.cloudypony131072.chatgpt.site
 
 WHAT IS INCLUDED
+- Normandy campaign opponents: movement-driven alternating planted-foot IK, predictive stepping, smooth turning/acceleration, weight transfer, carry/aim transitions, two-hand weapon grip and staged non-gory defeat poses. Refined smock, collar, face and joint blending. Original procedural animation; not motion capture.
 - Normandy campaign Standard and Veteran: one 20-enemy mixed squad (15 infantry, 2 mortar specialists, 1 rocket-launcher specialist, 2 MG42 gunners), staged together from one fictional village entry region. Recruit uses 8 opponents. Distinct original carried silhouettes, MG42 visual burst effect, bounded arcade danger-zone warnings for explosive specialists, coordinated group release and shared player-damage pacing.
 - Optional landscape/full-screen display from menu, HUD and pause. Native full-screen and orientation lock where supported; iPhone Safari fallback guides manual rotation and Open as Web App. Landscape controls adapt to available space and safe insets; portrait unchanged. Switching does not reload the game or alter saves.
 - Normandy campaign enemy infantry: original M42-inspired Waffen-SS spring camouflage smock, cloth-covered German steel helmet, lace-up front, hip pockets, leather equipment, field-grey trousers, and refined faces. Allies and Survival retain the previous rigs. Four shared draw groups; lighter Performance geometry. Museum collection references in ASSET_CREDITS.md.

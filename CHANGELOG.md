@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.7 Normandy enemy animation
+- Movement-driven world-space boot contacts, predictive alternating steps, smoother acceleration and turning, pelvis reach/weight shift, coordinated head and torso, animated carry/aim transition and two-hand grips. Staged non-gory collapse. Refined proportions, face, collar and cloth joint blending. Normandy Campaign enemy only; no map, audio, loadout, save-schema or other-theatre changes.
+
 ## 2027-01-01 — Part 1D.6 Normandy mixed enemy squad
 - Standard/Veteran 20 opponents simultaneously activated after staging, Recruit 8; 15 infantry, 2 mortar, 1 rocket launcher, 2 MG42 on Standard/Veteran. Single fictional map entry region, same navigation and cover system.
 - Four original nonfunctional carried visual silhouettes, MG42 burst effects and telegraphed arcade hazard zones with bounded shared damage pacing. Campaign objectives and save format preserved; other modes unchanged.

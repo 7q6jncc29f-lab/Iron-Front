@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { buildNormandy, normandyBlocked, findNormandySpawn } from './normandy.js?v=1b1';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView } from './viewmodel.js?v=1d3';
-import { createNormandyInfantry, poseNormandyInfantry, disposeNormandyInfantry } from './infantry.js?v=1d6';
+import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d7';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
 const isTouch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
 const controlSettings=readControlSettings({getItem:k=>localStorage.getItem(k)});
@@ -263,7 +263,7 @@ function fallCampaignActor(a){
  if(fallen.length>6)unregisterActor(fallen.shift().a);
 }
 function clearFallen(){for(const f of fallen)unregisterActor(f.a);fallen=[]}
-function updateFallen(dt){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i];f.t+=dt;let t=clamp(f.t/.48,0,1);t=t*t*(3-2*t);f.a.mesh.rotation.z=f.side*1.47*t;f.a.mesh.position.y=.11*t;f.a.mesh.updateMatrixWorld(true);if(f.t>4.5){unregisterActor(f.a);fallen.splice(i,1)}}}
+function updateFallen(dt){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i];f.t+=dt;let t=clamp(f.t/.48,0,1);t=t*t*(3-2*t);if(!poseCampaignInfantryFall(f.a,f.t,f.side)){f.a.mesh.rotation.z=f.side*1.47*t;f.a.mesh.position.y=.11*t;f.a.mesh.updateMatrixWorld(true);}if(f.t>4.5){unregisterActor(f.a);fallen.splice(i,1)}}}
 function campaignHit(head,down,points){
  clearTimeout(hitLabelTimer);$('cross').classList.add('hit');$('cross').classList.toggle('eliminated',down);$('hitlabel').textContent=down?'ENEMY DOWN +'+points:head?'HEADSHOT':'HIT';$('hitlabel').classList.add('visible');
  hitLabelTimer=setTimeout(()=>{$('cross').classList.remove('hit','eliminated');$('hitlabel').classList.remove('visible')},down?650:230);
@@ -326,12 +326,17 @@ function campaignCanStep(a,x,z){
 }
 function moveCampaignActor(a,to,dt){
  const p=a.mesh.position,dx=to.x-p.x,dz=to.z-p.z,d=Math.hypot(dx,dz);if(d<.06||a.speed<=0)return false;
- const amount=Math.min(d,a.speed*dt),mx=dx/d*amount,mz=dz/d*amount;
- for(const angle of [0,.55,-.55,1.1,-1.1,1.65,-1.65]){
-  const nx=p.x+mx*Math.cos(angle)-mz*Math.sin(angle),nz=p.z+mx*Math.sin(angle)+mz*Math.cos(angle);
-  if(campaignCanStep(a,nx,nz)){p.x=nx;p.z=nz;return true}
+ // Smooth velocity and heading before checking the identical solid collision
+ // and actor clearance. Fall back to the original route direction when blocked.
+ const wanted=Math.atan2(dx,dz),previous=a.motionHeading??wanted;
+ const smoothHeading=turnToward(previous,wanted,dt*7.0);
+ a.motionSpeed=(a.motionSpeed??0)+(a.speed-(a.motionSpeed??0))*(1-Math.exp(-dt*9));
+ const amount=Math.min(d,Math.max(.025,a.motionSpeed)*dt);
+ for(const angle of [smoothHeading,wanted,wanted+.55,wanted-.55,wanted+1.1,wanted-1.1,wanted+1.65,wanted-1.65]){
+  const nx=p.x+Math.sin(angle)*amount,nz=p.z+Math.cos(angle)*amount;
+  if(campaignCanStep(a,nx,nz)){p.x=nx;p.z=nz;a.motionHeading=angle;return true}
  }
- return false;
+ a.motionSpeed*=Math.exp(-dt*8);return false;
 }
 const squadHazards=[];
 function clearSquadHazards(){for(const h of squadHazards.splice(0)){h.mesh.removeFromParent();h.mesh.geometry.dispose();h.mesh.material.dispose()}}
@@ -393,8 +398,9 @@ function updateCampaignSoldiers(dt){
    if(a.waypoint)moving=moveCampaignActor(a,a.waypoint,dt);
    if(!moving)a.routeWait=0;
   }
+  if(!moving&&!a.ally)a.motionSpeed=(a.motionSpeed??0)*Math.exp(-dt*10);
   const heading=moving?Math.atan2(p.x-ox,p.z-oz):Math.atan2(to.x-p.x,to.z-p.z);
-  if(hasTarget||moving)a.mesh.rotation.y=turnToward(a.mesh.rotation.y,heading,dt*4);
+  if(hasTarget||moving)a.mesh.rotation.y=turnToward(a.mesh.rotation.y,heading,dt*(a.ally?4:3.8));
   const moved=Math.hypot(p.x-ox,p.z-oz);
   if(a.periodRig){a.mesh.position.y=0;poseNormandyInfantry(a,dt,moved>.0001,moved/Math.max(dt,.001),hasTarget&&a.visibleTarget&&!moving)}
   else{a.phase+=dt*8;for(let i=0;i<2;i++)a.legs[i].rotation.x=moving?Math.sin(a.phase+i*PI)*.42:0;a.mesh.updateMatrixWorld(true)}

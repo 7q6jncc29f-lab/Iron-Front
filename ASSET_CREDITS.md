@@ -58,3 +58,6 @@ Original procedural meshes and tileable camouflage texture (no museum images or 
 
 ## Part 1D.6 mixed enemy squad
 Original procedural role silhouettes and warning effects; no new third-party assets. The mortar, rocket launcher and MG42 silhouettes are stylized, nonfunctional visual props, and the explosive attacks use arcade warning zones rather than real-world weapon simulation.
+
+## Part 1D.7 — Normandy opponents
+Original procedural skin refinements and movement-driven IK animation authored in infantry.js; no external model, texture, animation or motion capture imported. Existing uniform references and asset credits remain applicable.
