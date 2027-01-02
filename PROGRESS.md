@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.17 — Destructible town, active armour and melee (tested and deployed)
+**Current subtask:** 1D.18 — Architectural detail and period road finish (tested and deployed)
 
-**Status:** Destructible houses, active armour and melee/bayonets deployed as Iron Front 1D.17; physical iPhone acceptance still pending.
+**Status:** Refined River Town architecture and road finish deployed as Iron Front 1D.18; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -205,3 +205,11 @@ Continue ONLY Normandy Campaign. The latest continuation added destructible hous
 
 ## Rollback
 This checkpoint did not modify production main. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1D.17 destructible town, active armour and melee code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+
+
+## Part 1D.18 — Architectural detail and period road finish
+- Tested code: `f40b0804eee1b52ef611ab34293613883a68ecb9`. Rollback branch: `backup/pre-1d18-1909845` (prior progress checkpoint `1909845e890ab3b43874ff0bb6d025b03bf5881f`).
+- River Town only: 15 intact house façades with detailed shutters, window trim, quoins, slate seams, roof ridges, dormers, gutters/downpipes, chimney pots and lamps; four original French shop signs; weathered plaster and damaged trim on ruins. Road has fine aggregate, worn wheel paths, repair seams, pavement joints, chipped kerbs, 22 flush grates and six utility covers. All procedural, using existing material maps. Architectural detail inherits the building destruction tags. No new interiors, collision geometry, road layout or save schema.
+- Unit tests 14/14; syntax and diff checks passed. Actual Chromium River Town scene/regression passed (20 opponents, bridge crossing, clearances, independent persistent records). Landscape and portrait screenshots inspected. Squad render 193 draw calls, 597374 triangles in the test scene. Actual grenade/tank-shell destruction passed on two ruined buildings and a decorated intact shop, including no orphan geometry and restored traversability. Cover/stance, smoke/resupply and campaign/Survival regression suites passed. Physical iPhone Safari remains untested; shaders/mesh details are procedural, not scanned architecture.
+- Hosted source commit `5bcba043accb4b52ec78d4e1a38db4a2ea989c1f`, deployment `appgdep_6b392427b5408191a5a7484ed0b4b636` succeeded at existing owner-only URL https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 app files and complete asset tree matched tested source byte-for-byte. App title/cache-busting metadata updated; identical origin and save keys retained.
+- Main verified unchanged at `cd57911bb4abac55a01460cfda51a8567ed4b796`; other campaigns and main left untouched. Previous Site source `226d19445c6cbce3f1ecfc1a32e6c214aa752962` remains a rollback point. Next: improve town environmental variety and depth while preserving performance, collision and existing missions.
