@@ -1,12 +1,12 @@
 # Iron Front — V2.0 Normandy development
 
-**Updated:** 1 January 2027
+**Updated:** 2 January 2027
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.6 — Mixed enemy squad (tested and deployed)
+**Current subtask:** 1D.7 — Enemy locomotion and presentation (tested and deployed)
 
-**Status:** 20-enemy mixed squad completed; private preview updated, physical iPhone acceptance still pending.
+**Status:** Normandy enemy animation and mesh refinement completed; private preview updated, physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -131,6 +131,11 @@
 - 12 unit tests passed. Focused actual Chromium landscape test passed 20 simultaneously visible/registered opponents with exact roster and correct class geometry, safe common entry area, movement, render budget (Performance scene 141 calls, 357,560 triangles), special warning zones, avoided and applied damage, pause and restart cleanup. Landscape squad screenshot inspected. Actual campaign regression passed all 20 fixture-assisted raycast eliminations, approach/evacuation, victory/defeat/restart, 250-point bonus once, result persistence and legacy Survival restart/quit. Combat navigation/cover, hit/fall/disposal and browser startup/recovery/saved progress smoke passed. No uncaught page errors. Syntax and diff checks passed. Device FPS, unguided physical iPhone balance and specialist art/animation quality remain unverified.
 - Code checkpoint 7cbced5d7924f2bad3bf87263a030d3f1e1f9326; rollback backup/pre-1d6-4f59285. Private Site source 225348e28ddd2ff706f2c242d548fa47cea248e9, version appgprj_6b37898b04c881919e05fc2a1e9c1554~appgver_f42772b437708191b3e4d6bb605a436a, deployment appgdep_6b37e7363da4819193c01ed1bbf13bc1 succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. Application files and assets matched code checkout; same owner-only origin and save schema. Production main untouched.
 
+## Part 1D.7 — Enemy locomotion and presentation
+- Enemy-only original motion rewrite: incremental acceleration and turning, predictive alternating world-space boot contacts and two-bone IK, hip reach adjustment and weight transfer, torso/head follow-through, two-handed carry-to-aim transition, recoil and staged non-gory fall. Refined torso proportions, face, collar, hands and cloth junctions. Original procedural animation rather than motion capture. Other campaign content, maps, weapons, audio, roles, saves and legacy modes retained.
+- All 12 unit tests passed. Real Chromium 131 motion fixture sampled 244 frames of acceleration, walking, curved turn, stopping, aiming, standing turn and idle; 25 completed steps, maximum skinned planted ankle deviation .05435 world units, maximum incremental horizontal drift .02591, 99.65% of sampled planted-foot frame pairs below .025; at least one foot supported throughout. No nonfinite poses. Captured idle/step/aim and enemy portraits. Enemy geometry regression passed 14,260 balanced / 10,024 Performance triangles, unchanged allies and grounding. Actual 20-enemy squad regression passed exact roles, 141 calls and 358,520 triangles on software-rendered Performance scene, hazard cleanup. Cover/navigation, hit/fall/disposal, mission approach/defense/evacuation with all 20 fixture-assisted raycast eliminations, victory/defeat/restart, once-only bonus, result persistence, legacy Survival smoke and startup blocked-engine retry passed. No uncaught page errors. Syntax and diff checks passed. Controlled fixtures and software renderer are not physical iPhone playtesting or FPS measurements. The character is still stylized and small residual foot slip remains in some transitions.
+- Code checkpoint 243dba634575d1a91f0bd035a340dbdb9d556504; rollback backup/pre-1d7-1c7eb5c. Private Site source d568d4e02e09e3839c2feccb0bea1dd149274da3, version appgprj_6b37898b04c881919e05fc2a1e9c1554~appgver_ba5e72d23eec819196c144c8a13a92fe, deployment appgdep_6b38d71aaa7c8191bb37a807318a7dc6 succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. Application files/assets matched code checkout, existing owner-only origin and storage keys retained; production main untouched.
+
 ## Remaining / blockers
 - The user supplied initial iPhone visual evidence; corrected soldier appearance, full physical iPhone Safari/Xbox-controller playthrough, sustained 30 FPS measurement, install/home-screen icon and resume/background behavior remain unverified. Mocked controls and accelerated fixture-driven defeat do not substitute for this.
 - Higher waves (armour, aircraft, rocket and delayed-event behavior) and sustained endurance are not exhaustively tested; include in later gameplay/control/release regression.
@@ -141,4 +146,4 @@
 Continue ONLY Normandy Campaign enemy soldiers per latest user direction: prioritize more human proportions, facial anatomy and surface detail, fabric/material realism, varied period uniform silhouettes, equipment and natural movement. Freeze weapons, allies, audio, environment and campaign features until explicitly requested. Use the tested Normandy systems as the later campaign template. Do not introduce content or new features for the other theatres until the user explicitly changes scope. The first campaign mission is playable; real-device training/playtest remains incomplete. The user has requested continuation without repeatedly asking them to say Go; keep discrete tested rollback checkpoints and do not merge main without authorization. Keep safe rollback branches and regression checks; physical iPhone/controller and sustained performance checks remain Part 1D/1E acceptance gates.
 
 ## Rollback
-This checkpoint did not modify production main. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1D.6 mixed enemy squad code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
+This checkpoint did not modify production main. Use one of the remote backup branches above to restore a prior dev checkpoint; do not reset main. Private preview currently reflects the Part 1D.7 enemy locomotion code commit; it uses isolated browser saves. Keep the last accepted build and record future deployment commit and rollback instructions.
