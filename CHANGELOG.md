@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.20 expanded River Town infantry and active armour
+- River Town only: 12/30/36 infantry and 1/2/3 active optional tanks by difficulty, distributed staging, mixed roster, collision-checked short tank patrols, independent turrets, bounded shared firing interval, compact armour geometry, active tank HUD and briefing. Other missions and save schema unchanged.
+
 ## 2027-01-02 — Part 1D.19 shopfronts, timber gables and road wear
 - River Town: eight constructed shop display windows with damaged boards/glazing, timber gables, worn door details, roof repair slates, exposed brick weathering and broken glass fragments. Eight flush side-street junction aprons, damp road shading, worn exposed setts and gutter debris. No new collision or save changes.
 

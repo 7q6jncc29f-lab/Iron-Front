@@ -33,12 +33,23 @@ test('river-town stages and mission records are independent from Crossroads',asy
  const c=m.createCampaign('standard','river-town');assert.equal(c.mission,'river-town');
  assert.equal(m.stepCampaign(c,1,{x:0,z:-21},0,()=>true),null);
  assert.equal(m.stepCampaign(c,1,{x:0,z:-15},0,()=>true),'contact');
- for(let i=0;i<5;i++)m.stepCampaign(c,1,{x:0,z:-15},0,()=>true);
+ for(let i=0;i<8;i++)m.stepCampaign(c,1,{x:0,z:-15},0,()=>true);
  assert.equal(m.stepCampaign(c,1,{x:0,z:-15},0,()=>true),'clear');
  assert.equal(m.stepCampaign(c,1,{x:0,z:-44},0,()=>true),'victory');
  const old=m.loadCampaignResults(store),river=m.loadCampaignResults(store,'river-town');
  m.saveCampaignResult(old,m.createCampaign(),'victory',120,7,store);
- m.saveCampaignResult(river,c,'victory',90,20,store);
+ m.saveCampaignResult(river,c,'victory',90,30,store);
  assert.equal(m.loadCampaignResults(store).last.kills,7);
- assert.equal(m.loadCampaignResults(store,'river-town').last.kills,20);
+ assert.equal(m.loadCampaignResults(store,'river-town').last.kills,30);
+});
+
+test('River Town expands infantry and armour independently, retaining Crossroads counts',async()=>{
+ const m=await moduleReady;
+ for(const [d,n,t] of [['recruit',12,1],['standard',30,2],['veteran',36,3]]){
+  const forces=m.missionForces(d,'river-town'),r=m.squadRoster(d,'river-town');
+  assert.deepEqual(forces,{infantry:n,tanks:t});assert.equal(r.length,n);assert.ok(r.includes('mg42')&&r.includes('mortar')&&r.includes('launcher'));
+  const c=m.createCampaign(d,'river-town');assert.equal(m.stepCampaign(c,0,{x:0,z:-15},0,()=>true),'contact');assert.equal(c.pending,n);
+  for(let i=0;i<Math.ceil(n/4);i++)m.stepCampaign(c,.1,{x:0,z:-15},0,()=>true);
+  assert.equal(c.spawned,n);assert.equal(c.squadReady,true);assert.equal(m.stepCampaign(c,.1,{x:0,z:-15},1,()=>true),null);
+ }
 });

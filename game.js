@@ -3,10 +3,11 @@
 'use strict';
 import * as THREE from 'three';
 import { stickVector, readControlSettings, resolutionCap, adjustResolution } from './controls.js?v=1d1';
-import { MISSION, missionDefinition, DIFFICULTIES, createCampaign, squadRoster, missionObjective, objectiveDistance, stepCampaign, loadCampaignResults, saveCampaignResult, durationLabel } from './campaign.js?v=1d8';
+import { MISSION, missionDefinition, DIFFICULTIES, createCampaign, missionForces, squadRoster, missionObjective, objectiveDistance, stepCampaign, loadCampaignResults, saveCampaignResult, durationLabel } from './campaign.js?v=1d20';
 import { createNavigation } from './navigation.js?v=1d2';
 import { primeAudio, fireSound, blastSound, defeatCry, getVolume, setVolume, inspectAudio } from './audio.js?v=1d11';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d19';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView, battleSmokeTexture } from './viewmodel.js?v=1d17';
@@ -177,6 +178,7 @@ function unregisterActor(actor){
   for(const h of actor.hiddenMaterials||[]){h.mesh.material=h.original;h.material.dispose()}actor.hiddenMaterials=[];
   actor.mesh.traverse(o=>{if(o.isMesh){let i=shootables.indexOf(o);if(i!==-1)shootables.splice(i,1)}});
   if(actor.periodRig)disposeNormandyInfantry(actor);
+  if(actor.campaignArmour)actor.mesh.traverse(o=>{if(o.userData.armourBatch)o.geometry.dispose()});
   if(actor.mesh.parent)actor.mesh.parent.remove(actor.mesh)
 }
 const gray=()=>rand(.7,1.1);
@@ -373,7 +375,34 @@ function throwGrenade(){if(!gameRunning||paused||grenadeCount<=0)return;grenadeC
 function updateProjectiles(delta){for(let i=shots.length-1;i>=0;i--){let s=shots[i];s.ttl-=delta;if(s.type==='grenade'){const old=s.mesh.position.clone();s.vel.y-=15*delta;s.mesh.position.addScaledVector(s.vel,delta);if(riverTown()){const hit=projectileWallHit(old,s.mesh.position);if(hit&&hit.object!==ground&&hit.object.name!=='Walkable fighting ditch'){s.mesh.position.copy(old);s.vel.x=0;s.vel.z=0;s.vel.y=Math.min(s.vel.y,0)*.2;}}s.mesh.rotation.x+=delta*8;const floor=activeMode==='campaign'?playerGround(s.mesh.position.x,s.mesh.position.z):0;if(s.mesh.position.y<floor+.25){s.mesh.position.y=floor+.25;s.vel.y*=-.35;s.vel.x*=.7;s.vel.z*=.7}}else if(s.type==='shell'){const old=s.mesh.position.clone();s.mesh.position.addScaledVector(s.vel,delta);if(riverTown()){const hit=projectileWallHit(old,s.mesh.position);if(hit){s.mesh.position.copy(hit.point);s.ttl=0;}}s.mesh.rotation.x+=delta*.5;if(s.mesh.position.y<.2)s.ttl=0}else if(s.type==='rocket'){s.mesh.position.addScaledVector(s.vel,delta)}if(s.ttl<=0){if(s.type==='grenade'){damageStructures(s.mesh.position,'grenade');missileImpact(s.mesh.position.clone(),12,false);for(let e of [...enemies,...tanks]){if(!e.ally&&!e.dead){let d=e.mesh.position.distanceTo(s.mesh.position);if(d<11)actorDamage(e,Math.max(0,Math.round(340*(1-d/11))),'player')}}}else if(s.type==='shell'){damageStructures(s.mesh.position,'shell');missileImpact(s.mesh.position.clone(),9,s.enemy);}else if(s.type==='rocket')missileImpact(s.mesh.position.clone(),16,s.enemy);scene.remove(s.mesh);shots.splice(i,1)}}}
 function updateEffects(delta){for(let i=effects.length-1;i>=0;i--){let e=effects[i];if(e.type==='airmarker')continue;e.ttl-=delta;if(e.vel){e.mesh.position.addScaledVector(e.vel,delta);e.vel.y-=e.gravity*delta}if(e.scale){let t=1-e.ttl/e.initial;e.mesh.scale.setScalar(1+e.scale*t)}if(e.mesh.material?.opacity!==undefined)e.mesh.material.opacity=Math.max(0,e.ttl/e.initial)*.8;if(e.ttl<=0){scene.remove(e.mesh);if(e.dispose){if(e.mesh.geometry&&!Array.from(geoms.values()).includes(e.mesh.geometry))e.mesh.geometry.dispose();e.mesh.material?.dispose?.()}effects.splice(i,1)}}}
 function shootShell(tank,targetX,targetZ){let dir=new THREE.Vector3(targetX-tank.mesh.position.x,0,targetZ-tank.mesh.position.z).normalize();let origin=tank.mesh.position.clone().add(new THREE.Vector3(0,2.35,0)).addScaledVector(dir,3.7);let g=new THREE.Group();orb(g,.19,0,0,0,0xf9c370);g.position.copy(origin);scene.add(g);let dest=new THREE.Vector3(targetX,0,targetZ);let seconds=dest.distanceTo(origin)/37;let vel=dest.sub(origin).divideScalar(Math.max(.1,seconds));shots.push({type:'shell',mesh:g,vel,ttl:seconds,enemy:!tank.ally});explosion(origin,.6,0xfff3b0,false)}
-function updateTanks(delta){for(const a of tanks){if(a.dead)continue;let pos=a.mesh.position,enemy=a.ally?nearestEnemy(pos.x,pos.z):a.campaignArmour?null:nearestAlly(pos.x,pos.z);let tx=enemy?enemy.mesh.position.x:player.x,tz=enemy?enemy.mesh.position.z:player.z;let dx=tx-pos.x,dz=tz-pos.z,d=Math.hypot(dx,dz);let want=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,want,delta*.7);if(d>30&&d<160){let step=delta*a.speed;if(!nearObstacle(pos.x+dx/d*step,pos.z+dz/d*step,2.2)){pos.x+=dx/d*step;pos.z+=dz/d*step}}a.turret.rotation.y=turnToward(a.turret.rotation.y,want-a.mesh.rotation.y,delta*1.2);a.attackCD-=delta;if(d<95&&a.attackCD<=0){a.attackCD=a.campaignArmour?rand(8,13):rand(4.5,8);shootShell(a,tx+rand(-4,4),tz+rand(-4,4))}}}
+// River Town arcade armour moves only on short pre-validated dry road paths.
+// A global fire interval keeps multiple active vehicles playable on mobile.
+function armourCanMove(a,x,z){
+ if(npcBlocked(x,z,3.15))return false;
+ return [...enemies,...friends,...tanks].every(b=>b===a||b.dead||Math.hypot(x-b.mesh.position.x,z-b.mesh.position.z)>(b.type==='tank'?6.3:3.4))
+   &&Math.hypot(x-player.x,z-player.z)>3.4;
+}
+function updateRiverArmour(a,dt){
+ if(!campaign?.squadReady)return;
+ const p=a.mesh.position,route=a.patrol;
+ if(route&&campaign.stage===1){
+  const target=route[a.patrolIndex],dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz);
+  if(d<.16)a.patrolIndex=1-a.patrolIndex;
+  else{
+   const heading=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,heading,dt*.8);
+   const step=Math.min(d,a.speed*dt),nx=p.x+dx/d*step,nz=p.z+dz/d*step;
+   if(Math.abs(Math.atan2(Math.sin(heading-a.mesh.rotation.y),Math.cos(heading-a.mesh.rotation.y)))<.30&&armourCanMove(a,nx,nz)){p.x=nx;p.z=nz;}
+  }
+ }
+ const dx=player.x-p.x,dz=player.z-p.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,dz);
+ a.turret.rotation.y=turnToward(a.turret.rotation.y,want-a.mesh.rotation.y,dt*1.1);
+ a.attackCD-=dt;
+ if(d<85&&a.attackCD<=0&&campaign.armourFireWait<=0&&Math.abs(Math.atan2(Math.sin(want-a.mesh.rotation.y-a.turret.rotation.y),Math.cos(want-a.mesh.rotation.y-a.turret.rotation.y)))<.35){
+  campaign.armourFireWait=5; a.attackCD=rand(10,15);
+  shootShell(a,player.x+rand(-4,4),player.z+rand(-4,4));worldSmoke(p.clone().add(new THREE.Vector3(0,2,0)),'muzzle',.55,2);
+ }
+}
+function updateTanks(delta){if(riverTown()&&campaign)campaign.armourFireWait=Math.max(0,campaign.armourFireWait-delta);for(const a of tanks){if(a.dead)continue;if(a.campaignArmour){updateRiverArmour(a,delta);continue;}let pos=a.mesh.position,enemy=a.ally?nearestEnemy(pos.x,pos.z):a.campaignArmour?null:nearestAlly(pos.x,pos.z);let tx=enemy?enemy.mesh.position.x:player.x,tz=enemy?enemy.mesh.position.z:player.z;let dx=tx-pos.x,dz=tz-pos.z,d=Math.hypot(dx,dz);let want=Math.atan2(dx,dz);a.mesh.rotation.y=turnToward(a.mesh.rotation.y,want,delta*.7);if(d>30&&d<160){let step=delta*a.speed;if(!nearObstacle(pos.x+dx/d*step,pos.z+dz/d*step,2.2)){pos.x+=dx/d*step;pos.z+=dz/d*step}}a.turret.rotation.y=turnToward(a.turret.rotation.y,want-a.mesh.rotation.y,delta*1.2);a.attackCD-=delta;if(d<95&&a.attackCD<=0){a.attackCD=a.campaignArmour?rand(8,13):rand(4.5,8);shootShell(a,tx+rand(-4,4),tz+rand(-4,4))}}}
 function turnToward(from,to,max){let d=Math.atan2(Math.sin(to-from),Math.cos(to-from));return from+clamp(d,-max,max)}
 const STANCES={stand:{eye:1.77,speed:6.1,label:'STANDING'},crouch:{eye:1.05,speed:3.45,label:'CROUCHED'},prone:{eye:.36,speed:1.65,label:'PRONE'}};
 function refreshStanceUI(){
@@ -389,14 +418,14 @@ function playerGround(x,z){return riverTown()?ditchHeight(x,z):0;}
 function npcBlocked(x,z,r=.7){return nearObstacle(x,z,r)||(riverTown()&&ditchNavBlocked(x,z,r));}
 function nearObstacle(x,z,r=0.65){if(theatre==='normandy')return normandyBlocked(obstacles,x,z,r);if(Math.abs(x)>132||Math.abs(z)>132)return true;for(let o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r+r)return true;return false}
 const SOLDIER_CLEARANCE=1.12;
-function entersSoldierSpace(x,z,nx,nz,otherX,otherZ){
+function entersSoldierSpace(x,z,nx,nz,otherX,otherZ,clearance=SOLDIER_CLEARANCE){
   const before=Math.hypot(x-otherX,z-otherZ),after=Math.hypot(nx-otherX,nz-otherZ);
   // Allow an already-overlapping actor to move out rather than get stuck.
-  return after<SOLDIER_CLEARANCE&&after<before-1e-6;
+  return after<clearance&&after<before-1e-6;
 }
 function playerStepBlocked(x,z){
   if(riverTown()?normandyBlocked(obstacles,x,z,.5,false):nearObstacle(x,z,.5))return true;
-  return [...enemies,...friends].some(a=>!a.dead&&entersSoldierSpace(player.x,player.z,x,z,a.mesh.position.x,a.mesh.position.z));
+  return [...enemies,...friends,...(riverTown()?tanks:[])].some(a=>!a.dead&&entersSoldierSpace(player.x,player.z,x,z,a.mesh.position.x,a.mesh.position.z,a.type==='tank'?3.1:SOLDIER_CLEARANCE));
 }
 function soldierCanStep(a,x,z){
   return !(activeMode==='campaign'?npcBlocked(x,z,.7):nearObstacle(x,z,.7))&&!entersSoldierSpace(a.mesh.position.x,a.mesh.position.z,x,z,player.x,player.z);
@@ -418,7 +447,7 @@ function campaignSight(from,to){
 }
 function campaignCanStep(a,x,z){
  if(!soldierCanStep(a,x,z))return false;
- const p=a.mesh.position;return ![...enemies,...friends].some(b=>b!==a&&!b.dead&&entersSoldierSpace(p.x,p.z,x,z,b.mesh.position.x,b.mesh.position.z));
+ const p=a.mesh.position;return ![...enemies,...friends,...(riverTown()?tanks:[])].some(b=>b!==a&&!b.dead&&entersSoldierSpace(p.x,p.z,x,z,b.mesh.position.x,b.mesh.position.z,b.type==='tank'?3.1:SOLDIER_CLEARANCE));
 }
 function moveCampaignActor(a,to,dt){
  const p=a.mesh.position,dx=to.x-p.x,dz=to.z-p.z,d=Math.hypot(dx,dz);if(d<.06||a.speed<=0)return false;
@@ -619,23 +648,65 @@ function playShotSound(klass){fireSound(klass)}
 const missionSpawns=[];
 for(let z=-39;z>=-100;z-=2.7)for(const x of [0,-2.7,2.7,-5.4,5.4,-8.1,8.1])missionSpawns.push([x,z]);
 function spawnCampaignAt(ally,index){
- const riverSpawns=Array.from({length:42},(_,i)=>[-15+(i%7)*5,-52-Math.floor(i/7)*4]);
+ const sector=index%3,riverSpawns=[];
+ // The original map has three broad spawn bands. Cycle them so every
+ // staged batch has visible spread rather than one dense queue.
+ const bands=[[-3,0,3],[-9,-14,-19,-24,-29,-34,-39], [9,14,19,24,29,34,39]];
+ for(let band=0;band<3;band++){
+  const cols=bands[(sector+band)%3];
+  for(let z=-48;z>=-92;z-=4)for(const x of cols)riverSpawns.push([x,z]);
+ }
  const candidates=riverTown()?(ally?[[5,-12],[-5,-12]]:riverSpawns):(ally?[[3,-15],[-3,-17]]:missionSpawns);
- const occupied=[...friends,...enemies,...tanks].filter(a=>!a.dead).map(a=>a.mesh.position);
+ const occupied=[...friends,...enemies,...tanks].filter(a=>!a.dead);
  let point=null;
  for(let j=0;j<candidates.length;j++){
   const [x,z]=candidates[(ally?index+j:j)%candidates.length];
-  if(!npcBlocked(x,z,.95)&&Math.hypot(x-player.x,z-player.z)>(ally?3:9)&&occupied.every(p=>Math.hypot(x-p.x,z-p.z)>2.3)){point={x,z};break}
+  if(!npcBlocked(x,z,.95)&&Math.hypot(x-player.x,z-player.z)>(ally?3:9)&&occupied.every(a=>Math.hypot(x-a.mesh.position.x,z-a.mesh.position.z)>(a.type==='tank'?5.5:2.7))&&(!riverTown()||ally||campaignNav?.reachable({x,z},{x:0,z:-15}))){point={x,z};break}
  }
  if(!point&&ally)point=safeNormandySpawn(5,16,.95);
  if(!point)return false;
- const role=ally?'infantry':squadRoster(campaign?.difficulty)[index]||'infantry';
+ const role=ally?'infantry':squadRoster(campaign?.difficulty,campaign?.mission)[index]||'infantry';
  const a=buildSoldier(ally,role);a.role=role;
  if(ally)a.campaignGuard=true;
- else{a.squadIndex=index;a.attackCD=.8+(index%5)*.18;a.senseWait=(index%5)*.035;a.visionWait=(index%5)*.036;a.mesh.rotation.y=0;if(riverTown()){a.approachDelay=(index%5)*.19+Math.floor(index/5)*.28;a.approachPace=.88+(index%4)*.055;a.approachStop=13+(index%5)*.85;}}
+ else{a.squadIndex=index;a.attackCD=.8+(index%5)*.18;a.senseWait=(index%5)*.035;a.visionWait=(index%5)*.036;a.mesh.rotation.y=0;if(riverTown()){a.approachDelay=(index%6)*.21+Math.floor(index/6)*.31;a.approachPace=.88+(index%4)*.055;a.approachStop=13+(index%5)*.85;}}
  a.mesh.position.set(point.x,0,point.z);(ally?friends:enemies).push(a);
  if(!ally&&campaign?.stage===1&&!campaign.squadReady)a.mesh.visible=false;else registerActor(a);
  replaceSoldierBody(a);return true;
+}
+function batchArmour(a){
+ // Merge static hull and independently rotating turret, by material.
+ for(const part of [a.mesh.children[0],a.turret]){
+  const buckets=new Map();
+  for(const child of [...part.children])if(child.isMesh){
+   child.updateMatrix();const g=child.geometry.clone().applyMatrix4(child.matrix);
+   const geo=g.index?g.toNonIndexed():g;if(geo!==g)g.dispose();
+   const list=buckets.get(child.material)||[];list.push(geo);buckets.set(child.material,list);part.remove(child);
+  }
+  for(const [mat,list] of buckets){const geo=mergeGeometries(list);for(const g of list)g.dispose();const mesh=new THREE.Mesh(geo,mat);mesh.userData.armourBatch=true;part.add(mesh)}
+ }
+}
+function spawnRiverArmour(){
+ const count=missionForces(campaign.difficulty,campaign.mission).tanks;
+ const paths=[[[0,-62],[0,-54]]];
+ // Prefer lateral patrols before accepting any second central road patrol.
+ // Scan only the invented map's dry far bank; test the complete path.
+ for(const side of [-1,1]){
+  for(const z of [-40,-45,-50,-55,-60,-65,-70,-75,-80,-85]){
+   for(let x=12;x<=52;x+=4){
+    paths.push([[side*x,z],[side*x,z-6]],[[side*x,z],[side*(x+6),z]]);
+   }
+  }
+ }
+ paths.push([[0,-87],[0,-79]]);
+ const safePath=([a,b])=>Array.from({length:17},(_,i)=>({x:a[0]+(b[0]-a[0])*i/16,z:a[1]+(b[1]-a[1])*i/16})).every(p=>!npcBlocked(p.x,p.z,3.15)&&tanks.every(t=>t.patrol.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>8)));
+ for(let i=0;i<count;i++){
+  const preferred=i===0?paths.filter(p=>p[0][0]===0):paths.filter(p=>Math.sign(p[0][0])===(i===1?-1:1));
+  const path=preferred.find(safePath)||paths.find(safePath);if(!path)break;
+  const [p,q]=path,a=buildTank(false);a.campaignArmour=true;a.speed=1.35;a.health=a.maxHp=campaign.difficulty==='recruit'?280:360;
+  a.patrol=path.map(([x,z])=>({x,z}));a.patrolIndex=1;a.attackCD=7+tanks.length*3;
+  a.mesh.position.set(p[0],0,p[1]);a.mesh.rotation.y=Math.atan2(q[0]-p[0],q[1]-p[1]);
+  batchArmour(a);tanks.push(a);registerActor(a);
+ }
 }
 function clearCampaignMarker(){
  if(!campaignMarker)return;campaignMarker.removeFromParent();campaignMarker.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});campaignMarker=null;
@@ -652,17 +723,15 @@ function updateCampaign(dt){
  if(!campaign||!gameRunning||paused)return;
  const before=campaign.pending,event=stepCampaign(campaign,dt,player,enemies.length,n=>spawnCampaignAt(false,n));
  if(campaign.pending!==before)updateHud();
- if(event==='contact'){announce(riverTown()?'DEFEND THE BRIDGE':'DEFEND THE CROSSROADS','HOSTILE SQUAD INCOMING',2.8);drawCampaignMarker();updateHud()}
- else if(event==='squadReady'){if(riverTown()&&campaign.difficulty!=='recruit'&&!tanks.some(a=>a.campaignArmour)){
-   const a=buildTank(false);a.campaignArmour=true;a.speed=0;a.attackCD=campaign.difficulty==='veteran'?5:9;a.mesh.position.set(0,0,-74);tanks.push(a);registerActor(a);
-  }for(const a of enemies){if(!a.mesh.visible){a.mesh.visible=true;registerActor(a)}}announce('SQUAD ASSAULT',campaign.spawned+' HOSTILES · SPECIALISTS INCOMING',2.1);updateHud()}
+ if(event==='contact'){if(riverTown())spawnRiverArmour();announce(riverTown()?'DEFEND THE BRIDGE':'DEFEND THE CROSSROADS','HOSTILE SQUAD INCOMING',2.8);drawCampaignMarker();updateHud()}
+ else if(event==='squadReady'){for(const a of enemies){if(!a.mesh.visible){a.mesh.visible=true;registerActor(a)}}announce('SQUAD ASSAULT',campaign.spawned+' INFANTRY'+(riverTown()?' · '+tanks.length+' TANKS':''),2.1);updateHud()}
  else if(event==='clear'){clearSquadHazards();announce(riverTown()?'BRIDGE SECURED':'CROSSROADS SECURED','MOVE TO THE GREEN EVACUATION MARKER',3);drawCampaignMarker();updateHud()}
  else if(event==='victory'){finishCampaign('victory');return}
  if(campaignMarker){campaignMarker.children[1].rotation.y=gameTime*.9;campaignMarker.children[1].position.y=2.7+Math.sin(gameTime*3)*.13}
 }
 function missionHudText(){
  if(!campaign)return '';
- if(campaign.stage===1)return campaign.squadReady?'DEFEND · SQUAD ASSAULT':'HOSTILE SQUAD ASSEMBLING';
+ if(campaign.stage===1)return campaign.squadReady?(riverTown()?'DEFEND · '+tanks.filter(t=>t.campaignArmour).length+' TANKS ACTIVE':'DEFEND · SQUAD ASSAULT'):'HOSTILE SQUAD ASSEMBLING';
  const obj=missionObjective(campaign),dx=obj.point.x-player.x,dz=obj.point.z-player.z;
  const angle=Math.atan2(dx*Math.cos(player.yaw)-dz*Math.sin(player.yaw),-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw));
  const dir=Math.abs(angle)<.34?'↑':Math.abs(angle)>2.6?'↓':angle>0?'→':'←';
@@ -694,7 +763,7 @@ function updateModeUI(){
  const definition=missionDefinition(selectedMission);$('missionSelect').value=selectedMission;$('missionName').textContent=definition.name;$('missionDescription').textContent=definition.brief;
  const r=campaignResults,best=r.best[difficulty];
  $('missionRecord').textContent=r.completed?`${r.completed} completed${best!==undefined?' · best '+durationLabel(best):''}`:r.defeated?'Mission not yet completed':'Not yet completed';
- $('missionDifficultyHint').textContent=DIFFICULTIES[difficulty].opponents+' opponents';
+ const force=missionForces(difficulty,selectedMission);$('missionDifficultyHint').textContent=selectedMission==='river-town'?force.infantry+' infantry · '+force.tanks+' tanks':force.infantry+' opponents';
 }
 function selectMode(mode){selectedMode=mode;if(mode==='campaign')theatre='normandy';$('deploy').textContent=mode==='campaign'?'▶ START MISSION':'▶ DEPLOY';refreshHome()}
 function refreshHome(){updateModeUI();$('modelStatus').textContent=theatre==='normandy'?normandyModelState:soldierModelState;$('bestWave').textContent=save.best;$('totalKills').textContent=save.kills;$('totalCredits').textContent=save.credits;$('startCredits').textContent=`${save.credits} POINTS`;$('starterGun').textContent=`${gun.name} · ${gun.nation} · ${gun.klass}`;[...$('theatres').children].forEach(c=>c.classList.toggle('active',c.dataset.theatre===theatre))}
