@@ -20,6 +20,24 @@ function boxGeometry(w,h,d,tile=2){const g=new THREE.BoxGeometry(w,h,d),uv=g.att
 function planeGeometry(w,d,tile=2){const g=new THREE.PlaneGeometry(w,d);g.rotateX(-P/2);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/tile,uv.getY(i)*d/tile);return g}
 function gableGeometry(w,rise,depth){const shape=new THREE.Shape();shape.moveTo(-w/2,0);shape.lineTo(w/2,0);shape.lineTo(0,rise);shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});g.translate(0,0,-depth/2);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/2,uv.getY(i)/2);return g}
 function seeded(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+// Original irregular blast/soot decal. One cached texture across mission restarts.
+let blastMarkTexture;
+function blastMark(){
+  if(blastMarkTexture)return blastMarkTexture;
+  const size=128,pixels=new Uint8Array(size*size*4);
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const x=(i+.5-size/2)/(size/2),y=(j+.5-size/2)/(size/2),a=Math.atan2(y,x);
+    const r=Math.hypot(x,y)/(1+.10*Math.sin(a*5+.7)+.065*Math.cos(a*9-1.5)+.04*Math.sin(a*17));
+    const grain=.5+.5*Math.sin(i*12.9898+j*78.233)*Math.cos(i*4.17-j*3.81);
+    const ring=Math.exp(-Math.pow((r-.55)/.13,2)),core=Math.max(0,1-r/.54);
+    const rays=Math.pow(Math.abs(Math.sin(a*13+Math.sin(a*5))),9)*Math.max(0,1-r);
+    const alpha=Math.min(1,Math.max(0,(1-r)*2.2)*(.39+.37*grain)+core*.48+rays*.35);
+    const brokenEdge=.60+.40*Math.sin(a*7+i*.13)*Math.cos(a*3+j*.19);
+    const shade=39+ring*(36+26*brokenEdge+15*Math.cos(a+.8))+grain*28+Math.max(0,r-.60)*22;
+    const k=(j*size+i)*4;pixels[k]=shade*1.12;pixels[k+1]=shade*.99;pixels[k+2]=shade*.83;pixels[k+3]=Math.round(alpha*255);
+  }
+  const t=new THREE.DataTexture(pixels,size,size);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;blastMarkTexture=t;return t;
+}
 const colorPal=[0x374c26,0x455a2d,0x526a35,0x647a3b,0x7f8846,0x2e4929];
 
 // Fictional game-only depressions. Smooth walkable ends and side slopes,
@@ -310,7 +328,9 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         float edge=smoothstep(.34,.38,fracture)*(1.-smoothstep(.38,.48,fracture));
         vec3 worn=mix(rock.rgb,render.rgb*vec3(1.06,1.02,.96),intact);
         float grime=.79+.21*ruinNoise(vMapUv*3.3+vec2(9.,-5.));
-        float soot=smoothstep(.59,.76,ruinNoise(vMapUv*1.4+vec2(5.,-11.)))*.28;
+        float soot=smoothstep(.53,.72,ruinNoise(vMapUv*1.4+vec2(5.,-11.)))*.43;
+        float runoff=smoothstep(.55,.76,ruinNoise(vMapUv*vec2(12.,.85)+vec2(3.,-8.)))*.17;
+        soot+=runoff;
         diffuseColor*=vec4(worn*(grime-edge*.22-soot),1.);
       `).replace('#include <normal_fragment_maps>',`
         vec3 untexturedNormal=normal;
@@ -318,7 +338,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         normal=normalize(mix(normal,untexturedNormal,intact*.92));
       `);
     };
-    ruinMixed.customProgramCacheKey=()=> 'normandy-fractured-render-v3';
+    ruinMixed.customProgramCacheKey=()=> 'normandy-fractured-render-v4';
     // Add baked ambient darkening and subtle shade variance even in the
     // mobile Performance preset where dynamic shadow maps are disabled.
     const shadeGeo=(g,fn)=>{
@@ -326,6 +346,8 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       for(let i=0;i<p.count;i++){const c=fn(p.getX(i),p.getY(i),p.getZ(i),n.getZ(i));col.push(c,c*.985,c*.965);}
       g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;
     };
+    const damageMetrics={impactMarks:0,craterRims:0,interiorDetails:0,wreckDetails:0,rubbleClusters:0};
+    const detailRng=seeded(19440815),dr=(a,b)=>a+(b-a)*detailRng();
     const ruinMetrics={shells:0,wallMeshes:0,openings:0,fractureVertices:0,irregularRocks:0,beams:0,exposedFloors:0,chimneys:0,collapseAprons:0,streetDebris:0};
     function shapeFrom(points){const shape=new THREE.Shape();points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));shape.closePath();return shape;}
     // Nonregular fracture stones: convex, chipped faces, irregular flat facets.
@@ -478,6 +500,22 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       box(mats.dark,.55,.66,.035,w*.29,.48,cz+.319,0,b);
       box(mats.lightStone,1.03,.14,.73,w*.29,.91,cz,0,b);ruinMetrics.chimneys++;
       box(interiorPlaster,w*.32,1.65,.08,-w*.26,1.02,-d*.48,0,b);
+      // Recognizable remains of domestic rooms: wallpaper, splintered
+      // furniture and a fallen door. All inside the existing closed footprint.
+      const wallpaper=variant===1?mats.green:variant===2?mats.blue:mats.maroon;
+      for(let k=0;k<4;k++){
+        const px=-w*.38+k*w*.13,hh=.9+dr(0,.6);
+        box(wallpaper,w*.115,hh,.034,px,.35+hh/2,-d*.48+.08,.035*Math.sin(k),b);
+      }
+      box(mats.wood,w*.51,.10,.08,-w*.18,.27,-d*.48+.11,0,b);
+      // Broken table top, detached legs, overturned chair and door.
+      box(mats.lightWood,1.12,.095,.70,-w*.12,.43,d*.05,.24,b,.28,.16);
+      for(let k=0;k<3;k++)box(burntWood,.095,.59,.09,-w*.12+(k-1)*.39,.27,d*.05+.43,.35+k*.4,b,.19*k,.40);
+      box(mats.wood,.63,.075,.52,w*.27,.33,d*.09,.48,b,-.32,.32);
+      box(mats.wood,.59,.58,.08,w*.27,.54,d*.28,.44,b,-.32);
+      box(mats.wood,.83,.105,1.89,w*.08,.26,d*.30,.16,b,.42,-.11);
+      for(let k=0;k<5;k++)box(burntWood,.055,.075,.19,w*.08-.35+k*.16,.32,d*.30,.16,b,.42);
+      damageMetrics.interiorDetails+=16;
       // Surviving rafters rest on the taller wall and rise towards the lost ridge.
       // A few slate fragments cling to the eaves rather than floating above.
       const roofSide=-1;
@@ -490,7 +528,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       }
       // Irregular drifts of masonry concentrated at collapsed walls, not
       // randomly scattered cubes. Pile sizes taper naturally at their edges.
-      const piles=[[-w*.28,d*.25,w*.31,d*.27,.80],[w*.29,-d*.24,w*.24,d*.31,1.12],[w*.25,d*.25,w*.22,d*.20,.53]];
+      const piles=[[-w*.28,d*.25,w*.31,d*.27,1.24],[w*.29,-d*.24,w*.24,d*.31,1.67],[w*.25,d*.25,w*.22,d*.20,.79]];
       for(const [cx,cz,rx,rz,ht] of piles){
         const slices=18,layers=4,p=[],uv=[],idx=[];
         for(let j=0;j<=layers;j++)for(let i=0;i<=slices;i++){
@@ -533,7 +571,18 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     church(-40,-60);
 
     // A damaged town square with industrial sheds and abandoned armour.
-    const tankPaint=solidMat(0x60604a,.86,.12),tankDark=solidMat(0x34372e,.83,.22),track=solidMat(0x292b28,.9,.17);
+    const tankPaint=surface('plaster',0x6e6b50),tankDark=surface('stone',0x45443a,true,.36),track=solidMat(0x292b28,.9,.17),rust=surface('stone',0x70432e,true,.43);
+    tankPaint.roughness=.98;tankPaint.metalness=.20;
+    const exposedSteel=solidMat(0x343633,.68,.53);
+    tankPaint.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float chips=fract(sin(dot(floor(vMapUv*73.),vec2(127.1,311.7)))*43758.5453);
+        float heat=smoothstep(.28,.85,texture2D(map,vMapUv*.61+vec2(.27,.56)).r);
+        diffuseColor.rgb=mix(diffuseColor.rgb*mix(.38,1.1,heat),vec3(.095,.051,.028),smoothstep(.86,.97,chips)*.46);
+      `);
+    };tankPaint.customProgramCacheKey=()=> 'normandy-burnt-armour-v1';
+
     function wreck(x,z,rotation,variant){
       const b=baseAt(x,z,rotation);
       for(const side of [-1,1]){
@@ -552,6 +601,17 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       cylinder(tankDark,.16,.16,.29,0,1.85,3.32,12,turret,0,P/2);
       for(let i=0;i<5;i++)box(tankDark,.48,.055,.10,-.48+i*.24,1.58,-1.45,0,b);
       box(mats.wood,.36,.36,.64,.92,1.56,-1.59,0,b);
+      // Warped mudguards, missing panels, blackened hatch and exposed roadwheel hubs.
+      for(const side of [-1,1]){
+        for(let k=0;k<7;k++)cylinder(exposedSteel,.13,.13,.08,side*1.68,.49,-1.98+k*.66,8,b,P/2);
+        for(let k=0;k<3;k++)box(rust,.82,.07,.71,side*1.34,1.08+k*.025,-1.75+k*.76,side*(.13+k*.18),b,side*.09,.12*k);
+        box(exposedSteel,.07,.40,1.02,side*1.39,1.25,1.18,side*.15,b);
+        box(tankDark,.62,.06,.65,side*1.32,.17,-2.71,0,b,side*.29);
+      }
+      box(mats.dark,.70,.04,.67,.29,2.19,-.32,0,turret);
+      box(exposedSteel,.75,.075,.69,.30,2.51,-.75,.075,turret,0,.90);
+      for(let k=0;k<3;k++)box(rust,.22,.05,.39,-.74+k*.41,1.61,-1.38,.05,b,.14*k);
+      damageMetrics.wreckDetails+=28;
       blocker(x,z,3.42,5.10,2.35,rotation);
     }
     wreck(21,0,-.75,.32);wreck(7,-39,.68,-.42);wreck(23,-60,-1.1,.55);
@@ -593,6 +653,46 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         ruinMetrics.streetDebris++;
       }
     }
+    // Shaded impact bowls with irregular scorched centres and displaced
+    // masonry at the edges. Visual only: no invisible new cover or holes.
+    const impactMat=new THREE.MeshBasicMaterial({map:blastMark(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    impactMat.name='Scorched battlefield impact marks';
+    const impacts=[[-1.35,-4.9,1.65],[1.50,-13.7,1.23],[-1.75,-36.1,1.27],[1.2,-51.8,1.52],[-1.3,-73,1.51],
+      [-8,8.9,1.5],[13.6,-2,1.46],[-20,-12,1.55],[16.5,-47.5,1.8],[-19,-73,1.62]];
+    for(const [x,z,rad] of impacts){
+      if(normandyBlocked(obstacles,x,z,rad*.62)||ditchAt(x,z)||z>-32&&z<-18)continue;
+      const geo=new THREE.PlaneGeometry(rad*2.7,rad*2.7,8,8);geo.rotateX(-P/2);
+      const a=dr(-P,P);geo.rotateY(a);
+      const pos=geo.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const xx=x+pos.getX(i);
+        // Follow the existing road crown rather than floating above it.
+        const height=Math.abs(xx)<3.9?.027+.040*(1-Math.pow(Math.abs(xx)/3.9,1.6)):.113;
+        pos.setY(i,height+.004);
+      }
+      geo.computeVertexNormals();append(geo,impactMat,x,0,z);damageMetrics.impactMarks++;
+      for(let k=0;k<11;k++){
+        const a=dr(-P,P),rr=rad*dr(.38,1.05),px=x+Math.cos(a)*rr,pz=z+Math.sin(a)*rr;
+        if(normandyBlocked(obstacles,px,pz,.16)||ditchAt(px,pz))continue;
+        const sz=dr(.04,.14);
+        rock(null,px,.061+sz*.44,pz,sz*1.5,sz*.5,sz);damageMetrics.craterRims++;
+      }
+    }
+    // Dark contact shadows and scorched earth beneath existing wrecks
+    // bring them into the road rather than making them appear to float.
+    for(const [x,z,angle] of [[21,0,-.75],[7,-39,.68],[23,-60,-1.1]]){
+      const geo=new THREE.PlaneGeometry(5.1,8.4);geo.rotateX(-P/2);append(geo,impactMat,x,.12,z,0,angle);damageMetrics.impactMarks++;
+    }
+    // Rubble drifts along remaining walls, with broken joists contained
+    // near buildings rather than dispersed in the main road.
+    for(const [x,z] of [[-6.7,-7.7],[6.7,6.6],[-7.0,-46.3],[7.1,-44.8],[-7.3,23.4],[7.1,-77.9]]){
+      for(let k=0;k<(quality==='performance'?20:35);k++){
+        const px=x+dr(-.44,.44),pz=z+dr(-1.6,1.6),sz=dr(.07,.23);
+        if(ditchAt(px,pz)||normandyBlocked(obstacles,px,pz,.15))continue;
+        rock(null,px,.09+sz*.5,pz,sz*1.45,sz*.64,sz);damageMetrics.rubbleClusters++;
+      }
+    }
+    root.userData.battleDamage=damageMetrics;
     for(const g of rockShapes)g.dispose();
     root.userData.ruins=ruinMetrics;
     root.userData.landmarks={bridge:{x:0,z:-25,deckWidth:8.85},river:{minZ:-32,maxZ:-18},church:{x:-40,z:-60},tanks:3,gunPositions:2};
@@ -616,9 +716,9 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   // Distant soft silhouettes outside collision limits hide the hard horizon.
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.
-  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter'].includes(mat.name);mesh.receiveShadow=true;if(mat.name)mesh.name=mat.name;root.add(mesh)}
+  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
   // Atmospheric gradient and soft layered cloud fields, no external sky requests.
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(0x628bae)},horizon:{value:new THREE.Color(0xd6dbd3)},cloud:{value:new THREE.Color(0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(river?0x788b96:0x628bae)},horizon:{value:new THREE.Color(river?0xc6c9c5:0xd6dbd3)},cloud:{value:new THREE.Color(river?0xaaaeb0:0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
   root.userData.layout={buildings,hedgerowInstances:leafInstances.length,colliders:blockers.length,spawn:{x:0,z:0},roads:river?'river-town':'crossroads'};
   return ground;
 }

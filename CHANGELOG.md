@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.15 battlefield environment damage
+- River Town: shaded impact/crater scars, scattered rim debris, deeper interior rubble drifts, broken domestic furniture, scorched plaster, rusted and damaged armour details, revised overcast sky and lighting. No new movement or projectile colliders, no save changes. Existing ditches, bridge, other maps and Survival retain their behavior.
+
 ## 2027-01-02 — Part 1D.14 battlefield smoke and resupply
 - Normandy Campaign muzzle and grenade smoke now use original soft irregular expanding sprites, with drift, capped pools, ambient wreck/ruin plumes, pause-safe lifetimes and event cleanup. Walk close to a fallen enemy to collect equipped-weapon reserve ammunition and one grenade, independently once per body and subject to carry caps. No change to save keys, other theatres or Survival.
 
