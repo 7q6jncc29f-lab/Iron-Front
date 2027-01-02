@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.16 enterable ruins and interior cover
+- Four Stone Crossing ruins have front/rear entrances, cleared ground floors, segmented movement collisions matching the walls, physical rubble and interior masonry cover, and a RUIN stance display. NPCs retain outdoor navigation with exterior approach goals. Existing ditches, bridge, other maps and saves unchanged.
+
 ## 2027-01-02 — Part 1D.15 battlefield environment damage
 - River Town: shaded impact/crater scars, scattered rim debris, deeper interior rubble drifts, broken domestic furniture, scorched plaster, rusted and damaged armour details, revised overcast sky and lighting. No new movement or projectile colliders, no save changes. Existing ditches, bridge, other maps and Survival retain their behavior.
 

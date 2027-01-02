@@ -51,9 +51,9 @@ export function ditchAt(x,z){return RIVER_DITCHES.find(d=>Math.abs(x-d.x)<d.hx&&
 export function ditchHeight(x,z){const d=ditchAt(x,z);if(!d)return 0;const t=Math.min(1,(d.hx-Math.abs(x-d.x))/.72,(d.hz-Math.abs(z-d.z))/1.55);return -d.depth*Math.max(0,t);}
 export function ditchNavBlocked(x,z,r=.7){return RIVER_DITCHES.some(d=>Math.hypot(Math.max(0,Math.abs(x-d.x)-d.hx),Math.max(0,Math.abs(z-d.z)-d.hz))<r||Math.abs(x-d.x)<=d.hx&&Math.abs(z-d.z)<=d.hz)}
 export function ditchApproach(from,to){const d=ditchAt(to.x,to.z);if(!d)return to;const candidates=[{x:d.x-d.hx-1,z:d.z},{x:d.x+d.hx+1,z:d.z},{x:d.x,z:d.z-d.hz-1},{x:d.x,z:d.z+d.hz+1}];return candidates.sort((a,b)=>Math.hypot(from.x-a.x,from.z-a.z)-Math.hypot(from.x-b.x,from.z-b.z))[0];}
-export function normandyBlocked(obstacles,x,z,r=.65){
+export function normandyBlocked(obstacles,x,z,r=.65,includeNpcOnly=true){
   if(Math.abs(x)+r>132||Math.abs(z)+r>132)return true;
-  return obstacles.some(o=>o.hx!==undefined?Math.hypot(Math.max(0,Math.abs(x-o.x)-o.hx),Math.max(0,Math.abs(z-o.z)-o.hz))<r:Math.hypot(x-o.x,z-o.z)<o.r+r);
+  return obstacles.some(o=>(includeNpcOnly||!o.npcOnly)&&(o.hx!==undefined?Math.hypot(Math.max(0,Math.abs(x-o.x)-o.hx),Math.max(0,Math.abs(z-o.z)-o.hz))<r:Math.hypot(x-o.x,z-o.z)<o.r+r));
 }
 export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.random){
   const valid=(x,z)=>!normandyBlocked(obstacles,x,z,r)&&Math.hypot(x-px,z-pz)>=min*.8&&actors.every(a=>Math.hypot(x-a.x,z-a.z)>r+1);
@@ -346,6 +346,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       for(let i=0;i<p.count;i++){const c=fn(p.getX(i),p.getY(i),p.getZ(i),n.getZ(i));col.push(c,c*.985,c*.965);}
       g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;
     };
+    const enterableRuins=[];
     const damageMetrics={impactMarks:0,craterRims:0,interiorDetails:0,wreckDetails:0,rubbleClusters:0};
     const detailRng=seeded(19440815),dr=(a,b)=>a+(b-a)*detailRng();
     const ruinMetrics={shells:0,wallMeshes:0,openings:0,fractureVertices:0,irregularRocks:0,beams:0,exposedFloors:0,chimneys:0,collapseAprons:0,streetDebris:0};
@@ -374,7 +375,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       g.computeVertexNormals();const rot=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
       const mid=start.add(end).multiplyScalar(.5); append(g,mat,mid.x,mid.y,mid.z,rot.x,rot.y,rot.z,1,1,1,b);ruinMetrics.beams++;
     }
-    function shell(x,z,w,d,h,rot=0,variant=0){
+    function shell(x,z,w,d,h,rot=0,variant=0,enterable=false){
       const b=baseAt(x,z,rot),wall=variant===2?ruinStone:ruinMixed,thickness=.42;
       // Different sections fail at different heights; the long-scale shape
       // follows the structure and the fine-scale contour follows broken stone.
@@ -389,7 +390,23 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       // Match corner levels between adjacent facades; their junctions don't float.
       const corners=[h*.86,h*.62,h*.88,h*.43];
       for(let i=0;i<4;i++){profiles[i][0]=corners[i];profiles[i][6]=corners[(i+1)%4];}
-      box(mats.stone,w,.20,d,0,.10,0,0,b);
+      box(mats.stone,w,enterable?.035:.20,d,0,enterable?.0175:.10,0,0,b);
+      // The player uses wall segments, not the former whole-building movement
+      // rectangle; NPCs keep the original conservative exterior routing.
+      function interiorBox(cx,cz,ww,dd,base=b){
+        const p=new THREE.Vector3(cx,0,cz).applyMatrix4(base);
+        const ax=new THREE.Vector3(1,0,0).transformDirection(base);
+        const hx=(Math.abs(ax.x)*ww+Math.abs(ax.z)*dd)/2,hz=(Math.abs(ax.z)*ww+Math.abs(ax.x)*dd)/2;
+        obstacles.push({x:p.x,z:p.z,hx,hz,interior:true});
+      }
+      function interiorCover(cx,cz,ww,dd,hh){
+        const base=b.clone().multiply(new THREE.Matrix4().makeTranslation(cx,0,cz));
+        box(mats.stone,ww,hh,dd,0,hh/2,0,0,base);
+        box(mats.lightStone,ww+.035,.09,dd+.035,0,hh+.045,0,0,base);
+        interiorBox(cx,cz,ww,dd);
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(ww,hh+.09,dd),colliderMat);
+        mesh.position.set(cx,(hh+.09)/2,cz).applyMatrix4(b);mesh.rotation.y=rot;mesh.name='Interior masonry cover';mesh.visible=false;root.add(mesh);blockers.push(mesh);
+      }
       function wallFace(i,span,depth,angle){
         const localBase=b.clone().multiply(new THREE.Matrix4().makeRotationY(angle));
         const profile=profiles[i],count=Math.ceil(span/.29),edge=[];
@@ -403,7 +420,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         ruinMetrics.fractureVertices+=edge.length;
         const heightAt=x=>{const t=Math.max(0,Math.min(1,x/span+.5)),u=t*count,j=Math.min(count-1,Math.floor(u));return Math.min(edge[j][1],edge[j+1][1])-.28;};
         // Door cut through its lower boundary, not a painted-on rectangle.
-        const door=i===0?.68:0;
+        const door=enterable&&i===2?.96:i===0?(enterable?.96:.68):0;
         const points=[[-span/2,0]];
         if(door){points.push([-door,0],[-door,1.95],[-door*.76,2.23],[door*.80,2.23],[door,1.96],[door,0]);}
         points.push([span/2,0],...edge.slice().reverse());
@@ -427,8 +444,8 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
           return Math.max(.32,foot*interior*fracture*(.94+.06*Math.sin(gx*2.1+gy*1.3+x)));
         });
         // The same fractured wall is used for projectile/visibility raycasts.
-        // Movement retains its conservative house footprint; no hidden
-        // solid box obstructs the visible window apertures.
+        // Enterable rooms use the wall footprint in movement, with doors open.
+        // Window apertures remain genuinely open to raycasts.
         const hitGeo=geom.clone().applyMatrix4(localBase);
         const hitMesh=new THREE.Mesh(hitGeo,colliderMat);hitMesh.name='Fractured masonry collider';hitMesh.visible=false;root.add(hitMesh);blockers.push(hitMesh);
         append(geom,wall,0,0,0,0,0,0,1,1,1,localBase);ruinMetrics.wallMeshes++;
@@ -445,7 +462,12 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
             for(let k=0;k<4;k++)box(mats.wood,.092,hh*.79,.055,cx+side*(ww*.58+k*.095),cy-.035,zz+.03,side*.07,localBase);
           }
         }
-        if(door){box(mats.trim,1.85,.16,.48,0,.10,depth/2+.03,0,localBase);ruinMetrics.openings++;}
+        if(door){box(mats.trim,door*2+.22,enterable?.055:.16,.48,0,enterable?.0275:.10,depth/2+.03,0,localBase);ruinMetrics.openings++;}
+        if(enterable){
+          const dz=depth/2-thickness/2;
+          if(door){const segment=span/2-door;for(const side of [-1,1])interiorBox(side*(door+segment/2),dz,segment,thickness+.05,localBase);}
+          else interiorBox(0,dz,span,thickness+.05,localBase);
+        }
         // Dressed corner blocks and occasional surviving plaster trim make
         // the remaining wall recognizably architectural.
         for(const side of [-1,1]){
@@ -457,7 +479,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         }
         // A low collapse apron visible from the street. Only shallow rubble
         // sits outside the collision footprint, keeping the route unchanged.
-        const heapCenter=(i%2?-.21:.23)*span;
+        const heapCenter=enterable&&door?.35*span:(i%2?-.21:.23)*span;
         for(let k=0;k<(quality==='performance'?20:33);k++){
           const along=rnd(-1.25,1.25),out=rnd(.03,.90),size=rnd(.055,.23)*(1-out*.45)*(1-Math.abs(along)*.18);
           rock(localBase,heapCenter+along,.06+size*.62,depth/2+out,size*rnd(.8,1.6),size*.63,size*rnd(.8,1.3));
@@ -509,12 +531,12 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       }
       box(mats.wood,w*.51,.10,.08,-w*.18,.27,-d*.48+.11,0,b);
       // Broken table top, detached legs, overturned chair and door.
-      box(mats.lightWood,1.12,.095,.70,-w*.12,.43,d*.05,.24,b,.28,.16);
-      for(let k=0;k<3;k++)box(burntWood,.095,.59,.09,-w*.12+(k-1)*.39,.27,d*.05+.43,.35+k*.4,b,.19*k,.40);
+      box(mats.lightWood,1.12,.095,.70,enterable?-w*.34:-w*.12,.43,d*.05,.24,b,.28,.16);
+      for(let k=0;k<3;k++)box(burntWood,.095,.59,.09,(enterable?-w*.34:-w*.12)+(k-1)*.39,.27,d*.05+.43,.35+k*.4,b,.19*k,.40);
       box(mats.wood,.63,.075,.52,w*.27,.33,d*.09,.48,b,-.32,.32);
       box(mats.wood,.59,.58,.08,w*.27,.54,d*.28,.44,b,-.32);
-      box(mats.wood,.83,.105,1.89,w*.08,.26,d*.30,.16,b,.42,-.11);
-      for(let k=0;k<5;k++)box(burntWood,.055,.075,.19,w*.08-.35+k*.16,.32,d*.30,.16,b,.42);
+      box(mats.wood,.83,.105,1.89,(enterable?w*.40:w*.08),.26,d*.30,.16,b,.42,-.11);
+      for(let k=0;k<5;k++)box(burntWood,.055,.075,.19,(enterable?w*.40:w*.08)-.35+k*.16,.32,d*.30,.16,b,.42);
       damageMetrics.interiorDetails+=16;
       // Surviving rafters rest on the taller wall and rise towards the lost ridge.
       // A few slate fragments cling to the eaves rather than floating above.
@@ -528,7 +550,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       }
       // Irregular drifts of masonry concentrated at collapsed walls, not
       // randomly scattered cubes. Pile sizes taper naturally at their edges.
-      const piles=[[-w*.28,d*.25,w*.31,d*.27,1.24],[w*.29,-d*.24,w*.24,d*.31,1.67],[w*.25,d*.25,w*.22,d*.20,.79]];
+      const piles=enterable?[[-w*.36,d*.32,1.05,1.05,.85],[w*.36,-d*.31,1.05,1.10,1.06],[w*.36,d*.32,.85,.85,.55]]:[[-w*.28,d*.25,w*.31,d*.27,1.24],[w*.29,-d*.24,w*.24,d*.31,1.67],[w*.25,d*.25,w*.22,d*.20,.79]];
       for(const [cx,cz,rx,rz,ht] of piles){
         const slices=18,layers=4,p=[],uv=[],idx=[];
         for(let j=0;j<=layers;j++)for(let i=0;i<=slices;i++){
@@ -538,7 +560,9 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
           if(j<layers&&i<slices){const n=j*(slices+1)+i;idx.push(n,n+1,n+slices+1,n+1,n+slices+2,n+slices+1);}
         }
         const mound=new THREE.BufferGeometry();mound.setAttribute('position',new THREE.Float32BufferAttribute(p,3));mound.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));mound.setIndex(idx);mound.computeVertexNormals();
-        shadeGeo(mound,(x,y)=>.48+.42*Math.min(1,y/ht));append(mound,rubbleStone,0,0,0,0,0,0,1,1,1,b);
+        shadeGeo(mound,(x,y)=>.48+.42*Math.min(1,y/ht));
+        if(enterable){const hit=new THREE.Mesh(mound.clone().applyMatrix4(b),colliderMat);hit.name='Interior rubble collider';root.add(hit);blockers.push(hit);interiorBox(cx,cz,rx*2.20,rz*2.20);}
+        append(mound,rubbleStone,0,0,0,0,0,0,1,1,1,b);
         const number=quality==='performance'?24:43;
         for(let k=0;k<number;k++){
           const angle=rnd(0,2*P),r=Math.sqrt(random())*.94,px=cx+Math.cos(angle)*rx*r,pz=cz+Math.sin(angle)*rz*r;
@@ -547,14 +571,26 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         }
       }
       for(let k=0;k<(quality==='performance'?15:28);k++){
-        const px=rnd(-w*.43,w*.43),pz=rnd(-d*.43,d*.43),sz=rnd(.065,.24);rock(b,px,.14+sz*.50,pz,sz*rnd(.8,1.4),sz*.66,sz);
+        const px=rnd(-w*.43,w*.43),pz=rnd(-d*.43,d*.43),sz=rnd(.065,.24);rock(b,enterable?Math.sign(px||1)*(w*.30+Math.abs(px)*.28):px,(enterable?.035:.14)+sz*.50,pz,sz*rnd(.8,1.4),sz*.66,sz);
       }
       for(let k=0;k<6;k++){
-        const px=rnd(-w*.32,w*.32),pz=rnd(-d*.34,d*.34);
+        const rx=rnd(-w*.32,w*.32),px=enterable?Math.sign(rx||1)*w*.37:rx,pz=rnd(-d*.34,d*.34);
         timber(b,[px,.26,pz],[px+rnd(-1.25,1.25),rnd(.30,.73),pz+rnd(-1.3,1.3)],rnd(.10,.17),k%2?burntWood:mats.wood);
       }
       const hx=(Math.abs(Math.cos(rot))*w+Math.abs(Math.sin(rot))*d)/2,hz=(Math.abs(Math.sin(rot))*w+Math.abs(Math.cos(rot))*d)/2;
-      obstacles.push({x,z,hx,hz});buildings++;ruinMetrics.shells++;
+      if(enterable){
+        // Low central side-partition and a cleared central passage. The
+        // partition has matching collision and actual visible masonry.
+        interiorCover(w*.28,0,.48,2.15,1.08);
+        interiorBox(-w*.34,0,1.25,1.35);
+        // Exterior navigation target points are outside the original footprint.
+        const doors=[-1,1].map(side=>{
+          const p=new THREE.Vector3(0,0,side*(d/2+1.35)).applyMatrix4(b);
+          return {x:p.x,z:p.z};
+        });
+        enterableRuins.push({x,z,hx,hz,doors,rot,w,d});
+      }
+      obstacles.push({x,z,hx,hz,npcOnly:enterable});buildings++;ruinMetrics.shells++;
     }
     const town=[
       [-10,3,9,8,5.5,P/2,1],[10,5,10,8,6.6,-P/2,0],[-11,-9,10,7.6,6.5,P/2,0],
@@ -567,7 +603,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       [-25,36,9,9,6.8,0,0],[27,34,9,9,6.5,P,1],[-39,13,9,8,6.2,0,2],[40,12,9,8,5.8,P,1],
       [-24,-85,10,9,6.1,P,0],[24,-88,10,9,5.9,P,1],[40,-82,10,8,6.4,0,0],[-43,-86,10,8,5.9,0,2],
       [-43,-8,8,8,6.4,P,1],[46,-9,9,8,6.7,P,0]];
-    for(let i=0;i<town.length;i++){if(i%4===1||i%4===2||i===10||i===13)shell(...town[i]);else house(...town[i]);}
+    for(let i=0;i<town.length;i++){if(i%4===1||i%4===2||i===10||i===13)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);}
     church(-40,-60);
 
     // A damaged town square with industrial sheds and abandoned armour.
@@ -694,7 +730,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     root.userData.battleDamage=damageMetrics;
     for(const g of rockShapes)g.dispose();
-    root.userData.ruins=ruinMetrics;
+    root.userData.ruins=ruinMetrics;root.userData.enterableRuins=enterableRuins;
     root.userData.landmarks={bridge:{x:0,z:-25,deckWidth:8.85},river:{minZ:-32,maxZ:-18},church:{x:-40,z:-60},tanks:3,gunPositions:2};
   }else{
   // Main village road and a crossroads at z=-21; intersections don't overlap.

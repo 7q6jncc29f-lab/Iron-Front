@@ -8,7 +8,7 @@ import { createNavigation } from './navigation.js?v=1d2';
 import { primeAudio, fireSound, blastSound, defeatCry, getVolume, setVolume, inspectAudio } from './audio.js?v=1d11';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d15';
+import { buildNormandy, normandyBlocked, findNormandySpawn, ditchAt, ditchHeight, ditchNavBlocked, ditchApproach } from './normandy.js?v=1d16';
 import { createRifleView, poseRifleView, flashRifleView, disposeRifleView, createCampaignWeaponView, poseCampaignWeaponView, flashCampaignWeaponView, battleSmokeTexture } from './viewmodel.js?v=1d14';
 import { createNormandyInfantry, poseNormandyInfantry, poseCampaignInfantryFall, disposeNormandyInfantry } from './infantry.js?v=1d7';
 const $=id=>document.getElementById(id), TAU=Math.PI*2, PI=Math.PI;
@@ -360,9 +360,11 @@ function refreshStanceUI(){
  const enabled=activeMode==='campaign';$('crouchBtn').classList.toggle('hidden',!enabled);$('proneBtn').classList.toggle('hidden',!enabled);
  $('stanceHud').classList.toggle('hidden',!enabled);
  for(const [id,stance] of [['crouchBtn','crouch'],['proneBtn','prone']]){const value=String(player.stance===stance);if($(id).getAttribute('aria-pressed')!==value)$(id).setAttribute('aria-pressed',value);}
- const label=STANCES[player.stance]?.label||'STANDING';const text=label+(riverTown()&&ditchAt(player.x,player.z)?' · DITCH':'');if($('stanceHud').textContent!==text)$('stanceHud').textContent=text;
+ const label=STANCES[player.stance]?.label||'STANDING';const text=label+(riverTown()&&ditchAt(player.x,player.z)?' · DITCH':activeRuin(player.x,player.z)?' · RUIN':'');if($('stanceHud').textContent!==text)$('stanceHud').textContent=text;
 }
 function setStance(next){if(!canPlay()||activeMode!=='campaign'||!STANCES[next])return;player.stance=player.stance===next?'stand':next;if(player.stance!=='stand'){input.sprint=false;$('sprintBtn').setAttribute('aria-pressed','false');$('sprintBtn').classList.remove('down')}refreshStanceUI();}
+function activeRuin(x,z){return riverTown()?worldRoot.userData.enterableRuins?.find(r=>Math.abs(x-r.x)<r.hx&&Math.abs(z-r.z)<r.hz):null;}
+function exteriorRuinGoal(from,to){const r=activeRuin(to.x,to.z);if(!r)return to;return r.doors.filter(p=>!npcBlocked(p.x,p.z,.82)).sort((a,b)=>Math.hypot(a.x-from.x,a.z-from.z)-Math.hypot(b.x-from.x,b.z-from.z))[0]||to;}
 function playerGround(x,z){return riverTown()?ditchHeight(x,z):0;}
 function npcBlocked(x,z,r=.7){return nearObstacle(x,z,r)||(riverTown()&&ditchNavBlocked(x,z,r));}
 function nearObstacle(x,z,r=0.65){if(theatre==='normandy')return normandyBlocked(obstacles,x,z,r);if(Math.abs(x)>132||Math.abs(z)>132)return true;for(let o of obstacles)if(Math.hypot(x-o.x,z-o.z)<o.r+r)return true;return false}
@@ -373,7 +375,7 @@ function entersSoldierSpace(x,z,nx,nz,otherX,otherZ){
   return after<SOLDIER_CLEARANCE&&after<before-1e-6;
 }
 function playerStepBlocked(x,z){
-  if(nearObstacle(x,z,.5))return true;
+  if(riverTown()?normandyBlocked(obstacles,x,z,.5,false):nearObstacle(x,z,.5))return true;
   return [...enemies,...friends].some(a=>!a.dead&&entersSoldierSpace(player.x,player.z,x,z,a.mesh.position.x,a.mesh.position.z));
 }
 function soldierCanStep(a,x,z){
@@ -483,7 +485,7 @@ function updateCampaignSoldiers(dt){
   if(!a.campaignGuard&&!a.ally&&a.speed>0&&!(a.approachDelay>0)&&(!a.visibleTarget||dist>(a.approachStop??17))){
    a.routeWait=(a.routeWait??0)-dt;
    if(a.routeWait<=0||!a.waypoint||Math.hypot(a.waypoint.x-p.x,a.waypoint.z-p.z)<.6){
-    a.waypoint=campaignNav?.next(p,riverTown()?ditchApproach(p,to):to)||null;a.routeWait=.48;
+    a.waypoint=campaignNav?.next(p,riverTown()?exteriorRuinGoal(p,ditchApproach(p,to)):to)||null;a.routeWait=.48;
    }
    if(a.waypoint)moving=moveCampaignActor(a,a.waypoint,dt);
    if(!moving)a.routeWait=0;

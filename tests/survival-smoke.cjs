@@ -163,6 +163,11 @@ window.testGame={
     for(const [i,f] of friends.entries()){f.mesh.position.set(34+i*3,0,42);f.attackCD=1e6;f.speed=0;}
     player.x=px;player.z=pz;player.hp=100;player.invuln=0;campaign.pressureWait=0;movePlayer(0);scene.updateMatrixWorld(true);return this.stanceInspect();},
   forcedCoverShot(){const a=enemies[0];a.attackCD=0;a.visibleTarget=true;a.visionWait=a.senseWait=100;a.campaignTarget=null;campaign.pressureWait=0;const original=Math.random;try{Math.random=()=>.001;updateCampaignSoldiers(.04)}finally{Math.random=original}return this.stanceInspect();},
+  interiorInspect(){scene.updateMatrixWorld(true);return {inside:!!activeRuin(player.x,player.z),rooms:worldRoot.userData.enterableRuins.map(r=>{
+    const transform=new THREE.Matrix4().makeRotationY(r.rot);transform.setPosition(r.x,0,r.z);
+    const clear=[-1.1,-.85,-.5,0,.5,.85,1.1].every(t=>{const p=new THREE.Vector3(0,0,t*r.d/2).applyMatrix4(transform);return !normandyBlocked(obstacles,p.x,p.z,.5,false);});
+    return {...r,clear,npcExcluded:npcBlocked(r.x,r.z,.7),approach:!npcBlocked(exteriorRuinGoal({x:0,z:0},r).x,exteriorRuinGoal({x:0,z:0},r).z,.82)};
+  }),cover:blockers.filter(b=>b.name==='Interior masonry cover').length,rubble:blockers.filter(b=>b.name==='Interior rubble collider').length,player:[player.x,player.z]}},
   ruinRayCheck(){scene.updateMatrixWorld(true);const facade=blockers.find(b=>b.name==='Fractured masonry collider');const ray=new THREE.Raycaster(new THREE.Vector3(5,1.2,5),new THREE.Vector3(1,0,0),0,2);const doorway=ray.intersectObject(facade,false).length===0;ray.ray.origin.z=7.2;const masonry=ray.intersectObject(facade,false).length>0;return {doorway,masonry}},
   ruinTextures(){const maps={};worldRoot.traverse(o=>{if(o.isMesh&&o.material?.map?.name.startsWith('normandy:')){const t=o.material.map;maps[t.name]={width:t.image?.width||0,height:t.image?.height||0}}});return maps},
   riverView(x,z,yaw,pitch=0){player.x=x;player.z=z;player.yaw=yaw;player.pitch=pitch;movePlayer(0);scene.updateMatrixWorld(true);realRender(scene,camera)},
@@ -443,9 +448,29 @@ async function campaignCoverStances(browser,url){
  const force=()=>page.evaluate(()=>testGame.forcedCoverShot());
  const fixture=(ex,ez,px,pz)=>page.evaluate(([a,b,c,d])=>testGame.coverFixture(a,b,c,d),[ex,ez,px,pz]);
  try{
-  assert.match(await page.title(),/Iron Front 1D.15/);
-  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.15');
+  assert.match(await page.title(),/Iron Front 1D.16/);
+  assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),'Iron Front 1D.16');
   await page.locator('#deploy').click();assert.equal((await inspect()).terrainMeshes,3);
+  let room=await page.evaluate(()=>testGame.interiorInspect());console.log('ENTERABLE',JSON.stringify(room));assert.equal(room.rooms.length,4);assert.ok(room.rooms.every(r=>r.clear&&r.npcExcluded&&r.approach),JSON.stringify(room));assert.equal(room.cover,4);assert.equal(room.rubble,12);
+  // Actual keyboard inputs through matching front and rear openings.
+  await page.evaluate(()=>testGame.missionPosition(4.8,5));await page.keyboard.down('d');await step(page,.83);await page.keyboard.up('d');
+  room=await page.evaluate(()=>testGame.interiorInspect());assert.ok(room.inside&&room.player[0]>9.3,JSON.stringify(room));assert.match(await page.locator('#stanceHud').textContent(),/RUIN/);
+  if(process.env.IRON_FRONT_SCREENSHOT_DIR){await page.evaluate(()=>{document.getElementById('announce').style.display='none';testGame.render()});await page.screenshot({path:path.join(process.env.IRON_FRONT_SCREENSHOT_DIR,'enterable-ruin.png')});}
+  await page.keyboard.down('d');await step(page,.95);await page.keyboard.up('d');room=await page.evaluate(()=>testGame.interiorInspect());assert.ok(!room.inside&&room.player[0]>14.5,JSON.stringify(room));
+  // Attempt entry through masonry beside the door. The wall stops movement.
+  await page.evaluate(()=>testGame.missionPosition(4.8,6.7));await page.keyboard.down('d');await step(page,.6);await page.keyboard.up('d');room=await page.evaluate(()=>testGame.interiorInspect());assert.ok(!room.inside&&room.player[0]<5.7,JSON.stringify(room));
+  // Low interior partition stops actual movement.
+  await page.evaluate(()=>testGame.missionPosition(10,6.5));await page.keyboard.down('s');await step(page,.45);await page.keyboard.up('s');room=await page.evaluate(()=>testGame.interiorInspect());assert.ok(room.inside&&room.player[1]<7.12,JSON.stringify(room));
+  // Direct fire from a hidden side of the facade cannot hit the player.
+  let indoor=await fixture(4.2,6.7,9,6.7);assert.equal(indoor.sight,false,JSON.stringify(indoor));assert.equal((await force()).health,100);
+  indoor=await fixture(4.2,5,9,5);assert.equal(indoor.sight,true,JSON.stringify(indoor));assert.ok((await force()).health<100);
+  // Actual low partition is exposed while standing and blocks prone fire.
+  indoor=await fixture(10,6.3,10,8.6);assert.equal(indoor.sight,true,JSON.stringify(indoor));
+  await page.keyboard.press('KeyZ');await step(page,.5);indoor=await fixture(10,6.3,10,8.6);assert.equal(indoor.stance,'prone');assert.equal(indoor.sight,false,JSON.stringify(indoor));assert.equal((await force()).health,100);
+  await page.keyboard.press('KeyZ');await step(page,.45);
+  // Reset to an untouched mission before testing the existing ditches.
+  await page.locator('#pauseBtn').click();await page.locator('#pauseRestart').click();
+
   await page.evaluate(()=>testGame.missionPosition(-17.8,5.1));await page.keyboard.down('w');await step(page,.80);await page.keyboard.up('w');
   let s=await inspect();assert.ok(s.ditch&&s.ground<-.95&&s.cameraY<.85&&s.npcBlocked,JSON.stringify(s));
   // Walk back up the sloping end, then re-enter with keyboard.
@@ -483,7 +508,7 @@ async function campaignCoverStances(browser,url){
     for(const id of ['crouchBtn','proneBtn']){const b=bounds[id];assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=w&&b.y+b.h<=h&&b.hit===id,JSON.stringify(bounds));for(const k of Object.keys(bounds))if(k!==id)assert.ok(!overlap(b,bounds[k]),id+' overlap '+k);}
   }
   await page.locator('#pauseBtn').click();assert.equal((await inspect()).stance,'crouch');await page.locator('#pauseRestart').click();assert.equal((await inspect()).stance,'stand');
-  assert.deepEqual(errors,[]);console.log('PASS: version title and three walkable ditches; stance camera, real touch/keyboard/gamepad controls, direct corner and sandbag protection, terrain cover, firing from ditch, portrait/landscape buttons and restart');
+  assert.deepEqual(errors,[]);console.log('PASS: four enterable ruins, actual front/rear traversal, solid walls and partition, doorway exposure and prone cover; version title and three walkable ditches; stance camera, real touch/keyboard/gamepad controls, direct corner and sandbag protection, terrain cover, firing from ditch, portrait/landscape buttons and restart');
  }finally{await page.close()}
 }
 async function campaignSquad(browser,url){

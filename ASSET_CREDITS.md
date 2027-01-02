@@ -85,3 +85,6 @@ Original fractured bridge mesh and river debris authored in normandy.js, using e
 
 ## Part 1D.15 — Environment damage
 - Original generated impact-mark texture, furniture, rubble and vehicle damage geometry; reuses existing local CC0 material maps. No new third-party assets.
+
+## Part 1D.16 — Enterable ruins
+- Original ground-floor geometry and matching collision; reuses existing material assets. No new third-party resources.
