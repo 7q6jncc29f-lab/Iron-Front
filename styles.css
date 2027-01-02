@@ -158,3 +158,8 @@ html,body{touch-action:manipulation}
  .actionBtn.stance{left:calc(env(safe-area-inset-left) + 108px)}
  .actionBtn.prone{left:calc(env(safe-area-inset-left) + 162px)}
 }
+
+/* 1D.17 close-range action above the existing right-hand controls. */
+.actionBtn.melee{position:absolute;right:calc(env(safe-area-inset-right) + 15px);bottom:calc(env(safe-area-inset-bottom) + 228px);width:54px;height:54px;font-size:9px;z-index:2}
+@media(orientation:landscape) and (max-height:600px){.actionBtn.melee{bottom:calc(env(safe-area-inset-bottom) + 142px);width:52px;height:52px}}
+@media(orientation:landscape) and (max-height:360px){.actionBtn.melee{bottom:calc(env(safe-area-inset-bottom) + 125px);width:46px;height:46px}}

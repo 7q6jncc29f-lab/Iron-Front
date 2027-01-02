@@ -66,10 +66,11 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   const river=layout==='river-town';
   root.userData.map=river?'normandy-river-town-1D13':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
+  let activeDamage=null;const damageBuildings=[];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
   const q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),s=new THREE.Vector3(),matrix=new THREE.Matrix4(),local=new THREE.Matrix4(),parent=new THREE.Matrix4();
-  function append(geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,base=null){e.set(rx,ry,rz);q.setFromEuler(e);local.compose(v.set(x,y,z),q,s.set(sx,sy,sz));if(base)matrix.multiplyMatrices(base,local);else matrix.copy(local);geo.applyMatrix4(matrix);if(geo.index){const non=geo.toNonIndexed();geo.dispose();geo=non}const bucket=batches.get(mat)||[];bucket.push(geo);batches.set(mat,bucket);}
+  function append(geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1,base=null){e.set(rx,ry,rz);q.setFromEuler(e);local.compose(v.set(x,y,z),q,s.set(sx,sy,sz));if(base)matrix.multiplyMatrices(base,local);else matrix.copy(local);geo.applyMatrix4(matrix);if(geo.index){const non=geo.toNonIndexed();geo.dispose();geo=non}if(activeDamage)geo.userData={...geo.userData,damageId:activeDamage.id};const bucket=batches.get(mat)||[];bucket.push(geo);batches.set(mat,bucket);}
   function box(mat,w,h,d,x,y,z,rz=0,base=null,ry=0,rx=0){append(boxGeometry(w,h,d),mat,x,y,z,rx,ry,rz,1,1,1,base)}
   function cylinder(mat,rt,rb,h,x,y,z,segments=10,base=null,rz=0,rx=0){append(new THREE.CylinderGeometry(rt,rb,h,segments),mat,x,y,z,rx,0,rz,1,1,1,base)}
   function baseAt(x,z,rot=0){return new THREE.Matrix4().compose(new THREE.Vector3(x,0,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),rot),new THREE.Vector3(1,1,1))}
@@ -603,7 +604,35 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       [-25,36,9,9,6.8,0,0],[27,34,9,9,6.5,P,1],[-39,13,9,8,6.2,0,2],[40,12,9,8,5.8,P,1],
       [-24,-85,10,9,6.1,P,0],[24,-88,10,9,5.9,P,1],[40,-82,10,8,6.4,0,0],[-43,-86,10,8,5.9,0,2],
       [-43,-8,8,8,6.4,P,1],[46,-9,9,8,6.7,P,0]];
-    for(let i=0;i<town.length;i++){if(i%4===1||i%4===2||i===10||i===13)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);}
+    for(let i=0;i<town.length;i++){
+      const [x,z,w,d,h,rot]=town[i],hx=(Math.abs(Math.cos(rot))*w+Math.abs(Math.sin(rot))*d)/2,hz=(Math.abs(Math.sin(rot))*w+Math.abs(Math.cos(rot))*d)/2;
+      const record={id:i,x,z,hx,hz,w,d,rot,h,health:100,collapsed:false,ranges:[],blockers:[],obstacles:[]};damageBuildings.push(record);activeDamage=record;
+      const b0=blockers.length,o0=obstacles.length;
+      if(i%4===1||i%4===2||i===10||i===13)shell(...town[i],[1,2,10,17].includes(i));else house(...town[i]);
+      record.blockers=blockers.slice(b0);record.obstacles=obstacles.slice(o0);activeDamage=null;
+    }
+    // Collapse changes the same render, collision and navigation data; the
+    // original meshes stay batched, so intact town draw calls do not multiply.
+    root.userData.damageBuildings=damageBuildings;
+    root.userData.collapseBuilding=record=>{
+      if(record.collapsed)return false;
+      record.collapsed=true;record.health=0;
+      for(const range of record.ranges){
+        const a=range.geometry.attributes.position;
+        for(let i=range.start;i<range.start+range.count;i++)a.setXYZ(i,record.x,-5,record.z);
+        a.needsUpdate=true;
+      }
+      for(const mesh of record.blockers){const i=blockers.indexOf(mesh);if(i>=0)blockers.splice(i,1);mesh.removeFromParent();mesh.geometry.dispose();}
+      for(const o of record.obstacles){const i=obstacles.indexOf(o);if(i>=0)obstacles.splice(i,1);}
+      const room=enterableRuins.findIndex(r=>r.x===record.x&&r.z===record.z);if(room>=0)enterableRuins.splice(room,1);
+      const rng=seeded(193900+record.id),parts=[];
+      for(let j=0;j<(quality==='performance'?48:76);j++){
+        const a=rng()*2*P,r=Math.sqrt(rng()),px=record.x+Math.cos(a)*record.hx*r*.92,pz=record.z+Math.sin(a)*record.hz*r*.92;
+        const sz=.16+rng()*.45,g=new THREE.DodecahedronGeometry(1,0);g.scale(sz*(1.1+rng()),sz*.45,sz*(.85+rng()*.7));g.rotateY(rng()*P);g.translate(px,.08+sz*.25+(1-r)*.22,pz);shadeGeo(g,()=>.65+rng()*.30);
+        parts.push(g.index?g.toNonIndexed():g);
+      }
+      const rubble=mergeGeometries(parts,false);for(const g of parts)g.dispose();const mesh=new THREE.Mesh(rubble,rubbleStone);mesh.name='Collapsed building rubble';mesh.receiveShadow=true;mesh.castShadow=true;root.add(mesh);record.rubble=mesh;return true;
+    };
     church(-40,-60);
 
     // A damaged town square with industrial sheds and abandoned armour.
@@ -752,7 +781,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   // Distant soft silhouettes outside collision limits hide the hard horizon.
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.
-  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
+  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);if(combined&&river){let offset=0;for(const g of geos){const count=g.attributes.position.count,id=g.userData.damageId;if(id!==undefined)damageBuildings[id].ranges.push({geometry:combined,start:offset,count});offset+=count;}}for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter','Scorched battlefield impact marks'].includes(mat.name);mesh.receiveShadow=mat.name!=='Scorched battlefield impact marks';if(mat.name)mesh.name=mat.name;root.add(mesh)}
   // Atmospheric gradient and soft layered cloud fields, no external sky requests.
   const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(river?0x788b96:0x628bae)},horizon:{value:new THREE.Color(river?0xc6c9c5:0xd6dbd3)},cloud:{value:new THREE.Color(river?0xaaaeb0:0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
   root.userData.layout={buildings,hedgerowInstances:leafInstances.length,colliders:blockers.length,spawn:{x:0,z:0},roads:river?'river-town':'crossroads'};

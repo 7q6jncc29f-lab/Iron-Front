@@ -88,3 +88,6 @@ Original fractured bridge mesh and river debris authored in normandy.js, using e
 
 ## Part 1D.16 — Enterable ruins
 - Original ground-floor geometry and matching collision; reuses existing material assets. No new third-party resources.
+
+## Part 1D.17 — Collapse and close-range action
+- Original procedural rubble and blade mesh; reuses existing materials, vehicle model and sound effects. No external assets added.

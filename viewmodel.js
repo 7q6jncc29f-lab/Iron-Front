@@ -155,7 +155,7 @@ const looks={
 };
 const ease=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)};
 function campaignProfile(id){return looks[id]||looks.garand}
-export function createCampaignWeaponView(id,quality='balanced'){
+export function createCampaignWeaponView(id,quality='balanced',bayonet=false){
  const p=campaignProfile(id),m=materials(),n=quality==='performance'?10:18;
  let r;
  if(id==='garand'){
@@ -187,6 +187,13 @@ export function createCampaignWeaponView(id,quality='balanced'){
   const smoke=Array.from({length:2},()=>{const mesh=new THREE.Sprite(new THREE.SpriteMaterial({map:m.smoke,color:0xb5b5a6,depthWrite:false,transparent:true,opacity:0}));mesh.visible=false;root.add(mesh);return {mesh,ttl:0}});
   r={root,rifle,left,right,leftSleeve,rightSleeve,muzzle,flash,smoke,flashTTL:0,adsBlend:0,reloadPose:0,age:0,quality};
  }
+ if(bayonet){
+  const blade=new THREE.Group(),tip=r.muzzle.position;
+  const shape=new THREE.Shape();shape.moveTo(-.016,0);shape.lineTo(.016,0);shape.lineTo(.012,.21);shape.lineTo(0,.32);shape.lineTo(-.011,.23);shape.closePath();
+  const g=new THREE.ExtrudeGeometry(shape,{depth:.004,bevelEnabled:false});g.rotateX(-Math.PI/2);
+  blade.add(new THREE.Mesh(g,m.edge));blade.position.set(tip.x-.003,tip.y-.042,tip.z+.02);r.rifle.add(blade);
+  batch(blade,[rounded(0,0,.018,.041,.021,.075,.004)],m.steel);r.bayonet=blade;
+ }
  // Visible feeding prop for reload animation, wholly cosmetic.
  const feed=new THREE.Group();r.rifle.add(feed);
  const isInternal=p.load==='internal',socket=p.load==='top'?V(0,.14,-.13):p.load==='side'?V(-.12,.015,-.10):V(0,-.13,-.14);
@@ -208,6 +215,7 @@ export function createCampaignWeaponView(id,quality='balanced'){
 export function poseCampaignWeaponView(r,dt,state){
  poseRifleView(r,dt,state);
  const {sprint,move,phase,reload,quality}=state;
+ const attack=Math.sin(Math.PI*clamp(state.melee||0,0,1));r.root.position.z-=attack*.25;r.root.position.x-=attack*.075;r.root.rotation.x-=attack*.11;r.root.rotation.y+=attack*.22;
  const t=clamp(reload,0,1),active=t>0,ads=r.adsBlend;
  const damp=dt===0?1:1-Math.exp(-dt*12);
  r.runBlend=lerp(r.runBlend,sprint&&move>.08&&!active?1:0,damp);

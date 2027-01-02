@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.17 destructible town and melee
+- 30 River Town houses become destructible, with explosive damage, batched mesh removal, dust, low rubble remnants, cleared collision and rebuilt NPC navigation. Grenades stop on walls; tank shells hit geometry. Standard/Veteran add a stationary hostile tank, church/bridge remain intact. Campaign melee action with optional bayonet for five compatible rifles, mobile/keyboard/controller controls. No save schema changes.
+
 ## 2027-01-02 — Part 1D.16 enterable ruins and interior cover
 - Four Stone Crossing ruins have front/rear entrances, cleared ground floors, segmented movement collisions matching the walls, physical rubble and interior masonry cover, and a RUIN stance display. NPCs retain outdoor navigation with exterior approach goals. Existing ditches, bridge, other maps and saves unchanged.
 
