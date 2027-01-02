@@ -79,8 +79,13 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   let activeDamage=null;const damageBuildings=[];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
-  const architecture={facades:0,shutters:0,windowDetails:0,gutters:0,downpipes:0,roofRidges:0,chimneyPots:0,dormers:0,shopSigns:0,lamps:0,ruinDetails:0};
+  const architecture={facades:0,shutters:0,windowDetails:0,gutters:0,downpipes:0,roofRidges:0,chimneyPots:0,dormers:0,shopSigns:0,lamps:0,ruinDetails:0,shopWindows:0,boardedWindows:0,timberGables:0,doorDetails:0,roofRepairs:0,brokenGlass:0};
   const signMats=new Map();
+  const shopLabels={0:'BOULANGERIE',3:'CAFÉ',11:'ÉPICERIE',16:'TABAC'};
+  const fadedPaint=solidMat(0x53665d,.91),dustGlass=solidMat(0x58615a,.56,.09);
+  const timberFinish=surface('plaster',0x6e5947),oldGlass=solidMat(0x78827b,.33,.13);
+  oldGlass.side=THREE.DoubleSide;
+
   if(river){
     // Metre-scale damp, age and hairline faults on formerly uniform render.
     mats.plaster.onBeforeCompile=sh=>{
@@ -97,8 +102,13 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         float runoff=smoothstep(.59,.78,tn(p*vec2(7.5,.38)))*.23;
         float crack=(1.-smoothstep(.004,.011,abs(tn(p*1.7)+.06*(tn(p*9.)-.5)-.5)))*smoothstep(.54,.78,tn(p*.55+vec2(8.,4.)));
         diffuseColor.rgb*=mix(vec3(.74,.70,.62),vec3(1.04,1.02,.98),age)*(1.-damp-runoff-crack*.27);
+        float missing=smoothstep(.70,.80,tn(p*.92)*.71+tn(p*5.2)*.29+.13*(1.-smoothstep(.0,1.2,townP.y)));
+        vec2 brick=p*vec2(4.2,10.2);brick.x+=mod(floor(brick.y),2.)*.5;vec2 f=fract(brick);
+        float mortar=1.-smoothstep(.024,.075,min(min(f.x,1.-f.x),min(f.y,1.-f.y)));
+        vec3 brickColor=mix(vec3(.25,.13,.087),vec3(.42,.25,.16),thash(floor(brick)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(brickColor,vec3(.34,.31,.25),mortar),missing*.88);
       `);
-    };mats.plaster.customProgramCacheKey=()=> 'river-render-damp-1d18';
+    };mats.plaster.customProgramCacheKey=()=> 'river-render-damp-1d19';
     // Small staggered overlapping slate courses; weathered seam highlights
     // at actual tile scale instead of repeating broad roof stripes.
     mats.roof.onBeforeCompile=sh=>{
@@ -137,12 +147,44 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   }
   function doorway(base,x,z,wood=mats.wood){box(mats.trim,1.5,2.47,.16,x,1.20,z,0,base);box(mats.dark,1.24,2.22,.18,x,1.11,z+.04,0,base);for(let i=0;i<5;i++)box(wood,.23,2.13,.13,x-.46+i*.23,1.09,z+.15,0,base);box(mats.iron,1.16,.065,.15,x,1.73,z+.17,0,base);box(mats.iron,.07,.08,.19,x+.43,1.0,z+.23,0,base);box(mats.stone,1.65,.16,.57,x,.08,z+.29,0,base)}
   let buildings=0;
+  function shopWindow(base,x,z,paint,id,side){
+    // Closed multi-pane shop display with raised pilasters and a recessed-looking backing.
+    const ww=1.64,hh=1.47,y=1.35;
+    box(paint,ww+.24,hh+.27,.14,x,y,z,0,base);
+    box(mats.dark,ww,hh,.035,x,y,z+.082,0,base);
+    for(let k=0;k<3;k++){
+      const cx=x+(k-1)*.50;
+      box(dustGlass,.46,.91,.024,cx,y+.22,z+.111,0,base);
+      box(mats.glass,.46,.43,.021,cx,y-.48,z+.112,0,base);
+      box(paint,.035,hh,.075,cx-.247,y,z+.155,0,base);
+    }
+    box(paint,.045,hh,.075,x+.75,y,z+.155,0,base);
+    box(paint,ww,.055,.07,x,y-.25,z+.155,0,base);
+    box(mats.lightStone,ww+.27,.11,.28,x,y-hh/2-.13,z+.08,0,base);
+    box(paint,ww+.13,.36,.11,x,.34,z+.03,0,base);
+    for(const e of [-1,1]){
+      box(paint,.12,1.98,.17,x+e*.91,1.14,z+.05,0,base);
+      box(mats.trim,.18,.16,.19,x+e*.91,2.10,z+.06,0,base);
+    }
+    if((id+side)%3===0){
+      for(let k=0;k<3;k++)box(timberFinish,1.50,.16,.055,x,1.05+k*.36,z+.19,(k-1)*.06,base);
+      architecture.boardedWindows++;
+    }else{
+      box(mats.trim,.035,.53,.014,x-.49,1.59,z+.133,.64,base);
+      box(mats.trim,.028,.38,.014,x-.39,1.42,z+.133,-.65,base);
+    }
+    architecture.shopWindows++;
+  }
   function house(x,z,w,d,h,rot=0,variant=0){const base=baseAt(x,z,rot),wall=variant%3===1?mats.plaster:mats.stone,shutter=[mats.blue,mats.green,mats.maroon][variant%3];const rise=w*.36;
     box(wall,w,h,d,0,h/2,0,0,base);append(gableGeometry(w,rise,d),wall,0,h,0,0,0,0,1,1,1,base);pitchedRoof(base,w,d,h,rise);
     for(const side of [-1,1]){box(mats.lightStone,.38,h+.08,.12,side*(w/2-.17),h/2,d/2+.04,0,base);box(mats.lightStone,.12,h+.08,.40,side*(w/2+.03),h/2,d/2-.18,0,base)}
     box(mats.trim,w+.17,.13,.20,0,h-.16,d/2+.02,0,base);box(mats.stone,w,.35,.16,0,.18,d/2+.05,0,base);
     doorway(base,variant%2?.6:0,d/2+.04,variant%2?mats.green:mats.wood);
-    for(const side of [-1,1])trimWindow(base,side*w*.30,1.48,d/2+.04,shutter,.95);
+    const houseId=activeDamage?.id??-1,shop=river&&shopLabels[houseId];
+    for(const side of [-1,1]){
+      if(shop)shopWindow(base,side*w*.30,d/2+.07,houseId===3?mats.maroon:houseId===11?mats.blue:fadedPaint,houseId,side);
+      else trimWindow(base,side*w*.30,1.48,d/2+.04,shutter,.95);
+    }
     if(h>4.6){for(const n of [-1,0,1])trimWindow(base,n*w*.28,h-1.12,d/2+.04,shutter,.88);}
     trimWindow(base,0,h+rise*.38,d/2+.07,null,.7);
     // rear and side windows use mirrored local bases rather than flat decals.
@@ -188,9 +230,30 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       box(mats.iron,.22,.31,.22,dx+1.05,2.14,front+.25,0,base);
       box(mats.trim,.145,.20,.015,dx+1.05,2.14,front+.372,0,base);
       append(new THREE.ConeGeometry(.19,.15,4),mats.iron,dx+1.05,2.37,front+.25,0,P/4,0,1,1,1,base);architecture.lamps++;
-      const labels={0:'BOULANGERIE',3:'CAFÉ',11:'ÉPICERIE',16:'TABAC'};
-      if(labels[id]){
-        const label=labels[id];if(!signMats.has(label))signMats.set(label,new THREE.MeshStandardMaterial({map:townSign(label),roughness:.89}));
+      // Door transoms, lower panel rails, letter slots, and worn thresholds.
+      box(mats.dark,1.03,.28,.035,dx,2.04,front+.143,0,base);
+      box(mats.lightWood,.045,.28,.06,dx,2.04,front+.17,0,base);
+      for(const side of [-1,1])box(mats.lightWood,.40,.055,.038,dx+side*.25,.58,front+.15,0,base);
+      box(mats.iron,.24,.045,.045,dx,1.26,front+.15,0,base);
+      box(mats.lightStone,1.74,.085,.42,dx,.045,front+.43,0,base);architecture.doorDetails++;
+      if(id%4===0&&id!==0&&id!==16){
+        const zz=d/2+.10;box(timberFinish,w-.25,.13,.12,0,h+.085,zz,0,base);
+        for(const side of [-1,1]){
+          for(const t of [.22,.40,.62,.81]){
+            const px=side*w*.5*t,top=rise*(1-t),hh=top-.13;
+            if(hh>.18)box(timberFinish,.105,hh,.095,px,h+.12+hh/2,zz,0,base);
+          }
+          const l=Math.hypot(w*.5,rise);box(timberFinish,l-.10,.115,.135,side*w*.25,h+rise*.5,zz,-side*Math.atan2(rise,w*.5),base);
+        }
+        architecture.timberGables++;
+      }
+      for(let k=0;k<3;k++){
+        const side=k%2?1:-1,px=side*(w*.18+k*.24),half=w/2+.42,yy=h+rise*(1-Math.abs(px)/half)+.12;
+        box(k===1?mats.iron:mats.roof,.54,.045,.68,px,yy,d*.21-k*.73,-side*Math.atan2(rise,half),base,.025*(k-1));
+        architecture.roofRepairs++;
+      }
+      if(shopLabels[id]){
+        const label=shopLabels[id];if(!signMats.has(label))signMats.set(label,new THREE.MeshStandardMaterial({map:townSign(label),roughness:.89}));
         box(mats.wood,3.58,.53,.11,dx,2.69,front+.04,0,base);
         append(new THREE.PlaneGeometry(3.48,.43),signMats.get(label),dx,2.69,front+.103,0,0,0,1,1,1,base);architecture.shopSigns++;
       }
@@ -362,10 +425,17 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         base=mix(base,vec3(.091,.096,.092),wear*.34+repair*.37);
         base=mix(base,vec3(.255,.218,.162),edge*.77);
         base*= (.82+grit*.19+gravel*.13+fine*.15)*(1.-fissure*.40-pothole*.21-patchEdge*.12);
+        float rut=(1.-smoothstep(.20,.51,abs(abs(p.x)-1.55+wander)))*smoothstep(.49,.73,roadNoise(p*vec2(.42,.18)+vec2(9.,5.)));
+        float wet=smoothstep(.68,.82,roadNoise(p*vec2(1.25,.43)+vec2(19.,4.)))*(.45+.55*smoothstep(2.1,3.8,abs(p.x)));
+        base=mix(base,vec3(.079,.090,.088),wet*.55+rut*.22);
+        float wornSetts=smoothstep(.74,.84,roadNoise(p*.68+vec2(22.,8.)))*smoothstep(2.37,3.52,abs(p.x));
+        vec2 setts=p*vec2(5.2,7.4);setts.x+=mod(floor(setts.y),2.)*.5;vec2 sf=fract(setts);
+        float joints=1.-smoothstep(.032,.085,min(min(sf.x,1.-sf.x),min(sf.y,1.-sf.y)));
+        base=mix(base,mix(vec3(.21,.20,.17),vec3(.11,.108,.092),joints),wornSetts*.90);
         diffuseColor*=vec4(base,1.);
       `);
     };
-    roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d18';
+    roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d19';
     paving.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 block=vMapUv*vec2(3.5,2.7);block.x+=mod(floor(block.y),2.)*.50;vec2 f=fract(block);
@@ -373,7 +443,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       float grain=fract(sin(dot(floor(block),vec2(127.1,311.7)))*43758.5453);
       diffuseColor.rgb*= (.82+grain*.23)*(1.-joint*.52);
     `);};paving.customProgramCacheKey=()=> 'river-pavement-joints-1d18';
-    const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8,drainGrates:0,utilityCovers:0,damagedKerbs:0};
+    const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8,drainGrates:0,utilityCovers:0,damagedKerbs:0,junctionSetts:0,gutterDebris:0};
     function carriageway(width,len,x,z,rot=0,broken=false){
       const g=new THREE.PlaneGeometry(width,len,12,Math.max(2,Math.ceil(len/1.5)));g.rotateX(-P/2);
       const pos=g.attributes.position,uv=g.attributes.uv;
@@ -422,6 +492,24 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       for(let i=-2;i<=2;i++)box(mats.iron,.47,.010,.035,xx,.105,zz+i*.105,0,null,0);
       for(let i=-2;i<=2;i++)box(mats.iron,.035,.009,.47,xx+i*.105,.106,zz);
       roadMetrics.utilityCovers++;
+    }
+    // Stone-sett junction aprons on existing road, flush with the carriageway.
+    for(const zz of [-65,-39,-11,18])for(const side of [-1,1]){
+      const g=new THREE.PlaneGeometry(1.26,6.32,2,12);g.rotateX(-P/2);
+      const a=g.attributes.position,uv=g.attributes.uv;
+      for(let j=0;j<a.count;j++){
+        const px=a.getX(j),pz=a.getZ(j);a.setY(j,.070+.003*Math.sin(pz*3.5+side));a.setX(j,px+.09*Math.sin(pz*2.8+zz));
+        uv.setXY(j,(px+side*4.7)*1.2,(pz+zz)*1.2);
+      }
+      g.computeVertexNormals();append(g,gutterMat,side*4.65,0,zz);roadMetrics.junctionSetts++;
+    }
+    const vergeRng=seeded(19440619);
+    for(const side of [-1,1])for(const center of [-94,-80,-55,-47,-14,3,11,28,43,57]){
+      for(let k=0;k<8;k++){
+        const xx=side*(3.63+vergeRng()*.18),zz=center+(vergeRng()-.5)*1.8,sz=.035+vergeRng()*.095;
+        if(normandyBlocked(obstacles,xx,zz,.10))continue;
+        box(k%3?mats.rubble:mats.roof,sz,.016+vergeRng()*.017,sz*(1+vergeRng()),xx,.069,zz,0,null,vergeRng()*P,.1);roadMetrics.gutterDebris++;
+      }
     }
     groundPatch(paving,21,17,17,-7,.022);
     groundPatch(paving,23,16,-18,-43,.021);
@@ -578,6 +666,12 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
           const zz=depth/2+.02;
           box(mats.trim,ww+.37,.13,.46,cx,cy-hh/2-.08,zz-.10,0,localBase);
           box(mats.lightStone,ww+.23,.17,.18,cx,cy+hh/2+.12,zz-.035,0,localBase);
+          if((i+variant+Math.round(cy*4))%2===0){
+            const verts=[cx-ww*.47,cy-hh*.47,zz+.012,cx-ww*.47,cy-hh*.14,zz+.012,cx-ww*.22,cy-hh*.47,zz+.012,
+              cx+ww*.47,cy+hh*.45,zz+.012,cx+ww*.47,cy+hh*.13,zz+.012,cx+ww*.27,cy+hh*.45,zz+.012];
+            const shard=new THREE.BufferGeometry();shard.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));shard.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,0,1,1,0,1,1,1,0,0,1],2));shard.computeVertexNormals();
+            append(shard,oldGlass,0,0,0,0,0,0,1,1,1,localBase);architecture.brokenGlass+=2;
+          }
           if((i+variant+Math.round(cy*4))%3===0){
             timber(localBase,[cx-ww*.45,cy-hh*.48,zz],[cx-ww*.43,cy+hh*.46,zz],.07,mats.wood);
             timber(localBase,[cx-ww*.42,cy+.03,zz],[cx+ww*.35,cy+.12,zz],.06,burntWood);

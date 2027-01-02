@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.19 shopfronts, timber gables and road wear
+- River Town: eight constructed shop display windows with damaged boards/glazing, timber gables, worn door details, roof repair slates, exposed brick weathering and broken glass fragments. Eight flush side-street junction aprons, damp road shading, worn exposed setts and gutter debris. No new collision or save changes.
+
 ## 2027-01-02 — Part 1D.18 architectural detail and period road finish
 - Normandy River Town: layered window and roof details, shutters, gutters, downpipes, lanterns, original French shop signs, damaged trim, weathered plaster and staggered slate seams. Finer road aggregate, damp/worn wheel paths, repair seams, slab joints, chipped kerbs, 22 drainage grates and six utility covers. Decorative geometry shares destructible-building tags; existing collision, cover, mission state and save schema unchanged.
 

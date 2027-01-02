@@ -95,3 +95,7 @@ Original fractured bridge mesh and river debris authored in normandy.js, using e
 ## Part 1D.18 — Architectural detail and period road finish
 
 All new signs, architecture meshes, road details and weathering shaders are original procedural art, reusing existing CC0 material maps listed above. No new external assets.
+
+## Part 1D.19 — Shopfronts, timber gables and road wear
+
+All new window, timber, roof, road and masonry details are original procedural art using the existing CC0 material maps. No new external assets.
