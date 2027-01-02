@@ -4,9 +4,9 @@
 
 **Current part:** Part 1 — Normandy Campaign (in development)
 
-**Current subtask:** 1D.28 — Normandy infantry, armour and combat effects (tested and deployed)
+**Current subtask:** 1D.29 — German infantry uniform variants and rank (tested and deployed)
 
-**Status:** Merged the 1D.28 handover into tested 1D.24. Both Normandy missions, three graphics modes and new combat-effect regression passed; physical iPhone acceptance still pending.
+**Status:** Normandy German uniform variants and rank implemented on the tested 1D.28 base. Both missions and all graphics modes passed; physical iPhone acceptance still pending.
 
 ## Checkpoint
 - Original upstream baseline: `255478cb8da24f6477ea0858d47685af19627780`.
@@ -253,3 +253,10 @@ This checkpoint did not modify production main. Use one of the remote backup bra
 - 15/15 unit checks; syntax and diff passed. Enemy graphics browser regression passed balanced and performance, grounded skin and hit proxies. New 1D.28 browser regression passed in Performance, Balanced and Quality: 2 active tanks with 136 treads each, visual-only mesh registration, worn material, all seven effect types, 170-effect and 10-scorch caps, expiration/restart cleanup without shader or page errors. Standard River Town 30 enemies and 2 tanks, 283 calls / 846659 triangles in Performance test scene; 30 eliminations, passing bridge, mission records and Recruit/Veteran roster. Crossroads campaign, Survival restart, 90 houses and localized damage, bazooka tank destruction and first aid, grenade smoke, resupply and restart tests passed.
 - Hosted source `71a3107939f7b6db599193d623a5102484cbe837`; deployment `appgdep_6b3937af6ddc81918b1930645b8c185f` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and full asset tree byte-identical to tested source; owner-private origin preserved. Previous Site source `dcb2cf3f39ed86bb3c4dfd137830c0325c1df811` available for rollback. Main verified unchanged at start; not modified.
 - Physical iPhone frame rate untested. Next: higher fidelity faces, hands, vehicle silhouettes, building details, plus real-device acceptance.
+
+## Part 1D.29 — German infantry uniform variants and rank
+- Tested code `317587b549e29e9d2b3e27fa565dedebdf8b9859`; rollback branch `backup/pre-1d29-ddeaaf4` preserves 1D.28. Normandy campaign enemies only; no changes to animation skeleton, combat roles, hit proxies, save schema, other campaigns or production main.
+- Original procedural M42-inspired spring smock, field-grey tunic, 1944 dot-pattern tunic; deterministic Schütze, Sturmmann, Rottenführer, Unterscharführer and Scharführer visual ranks. Collar tabs, chevrons, sleeve bars, shoulder boards, fabric foliage loops, distinct bare/covered helmets, improved fitted shoulder cloth and period belt/pouches. Museum and rank references documented in ASSET_CREDITS.md; approximations rather than museum-grade recreations.
+- 15/15 unit tests, syntax and diff checks. Six uniform/rank variants in all three graphics modes passed browser geometry, proxy and shader checks. Crossroads actual mixed squad contained 20 opponents, three uniform styles, five ranks and two helmet styles; 158 calls / 364867 triangles in Performance, specialist warning and pause/restart passed. River Town full Standard 30 infantry / two tanks: 283 calls / 842843 triangles in Performance test scene; 30 eliminations, bridge approach/crossing, difficulty rosters and persistent mission victory. Crossroads campaign and Survival restart passed.
+- Hosted source `f8cb6de750993b89c6366529e44b419cbbcb6798`; deployment `appgdep_6b396634b66081919641ccb18900cd22` succeeded at https://iron-front-development-preview.cloudypony131072.chatgpt.site. All 13 application files and complete asset tree byte-identical to tested code, owner-private origin retained. Prior Site source `71a3107939f7b6db599193d623a5102484cbe837` available for rollback. Main remained untouched; physical iPhone FPS remains unverified.
+- Next: higher-fidelity face and body proportions, naturally draped uniforms, and verified device performance.
