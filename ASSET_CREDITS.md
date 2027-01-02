@@ -73,3 +73,6 @@ Original procedural fighting ditches, timber lining and sandbag positions built 
 
 ## Part 1D.11 — Battlefield sound effects
 Four original Sound-generated local effects (blast.wav and cry-a/b/c.wav) edited into short mono 22.05 kHz PCM WAVs, trimmed, peak-normalized and faded; no third-party recordings or music. Existing gunshot samples unchanged.
+
+## Part 1D.12 — River Town road and damaged buildings
+Original road surface shader, camber, kerbs, footpaths, drainage strips, interior structure and rubble variants authored in normandy.js using existing local CC0 photo materials. The new road is a stylized period bound-gravel/tar surface, not a verified reproduction of a particular historic street. No new external media or meshes.

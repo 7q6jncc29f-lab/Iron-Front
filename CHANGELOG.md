@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-02 — Part 1D.12 River Town streets and ruins
+- Replaced the uniform cobbled road with a grey worn period carriageway, slight camber, aggregate, repairs, hairline cracks, dirt edges, separate stone footpaths, gutters and kerbs; bridge road continuous. Refined all 15 damaged building shells with more irregular collapse profiles, exposed wood floors, brick chimney breasts, dirt and scorch variation, rubble aprons and pavement debris. Retained road geometry clearances, existing map landmarks, save keys, other campaigns and Survival.
+
 ## 2027-01-02 — Part 1D.11 battlefield audio and persistent casualties
 - Normandy campaign explosions now use a fuller original sample, stronger gain and distance/panning, with three short positional defeat cries. Existing SFX slider, compression and voice limits remain. Enemy infantry collapse, leave combat immediately, and stay visible through the mission; settled poses stop updating and cleanup occurs at mission end/restart. No save schema or other campaign changes.
 

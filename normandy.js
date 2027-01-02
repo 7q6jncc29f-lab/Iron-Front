@@ -46,7 +46,7 @@ export function findNormandySpawn(obstacles,actors,px,pz,min,max,r,random=Math.r
 
 export function buildNormandy(root,blockers,obstacles,quality='balanced',layout='crossroads'){
   const river=layout==='river-town';
-  root.userData.map=river?'normandy-river-town-1D10':'normandy-village-1B1';
+  root.userData.map=river?'normandy-river-town-1D12':'normandy-village-1B1';
   const random=seeded(19440606),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[Math.floor(random()*a.length)];
   const batches=new Map(),colliderMat=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}),leafInstances=[];
   const mats={stone:surface('stone',0xeee5d2,true,.6),lightStone:surface('stone',0xfff0d6,true,.45),plaster:surface('plaster',0xf0e8d2),roof:surface('roof',0xc4c8bf,true,.55),cobble:surface('cobbles',0xe9e1d3,true,.55),verge:surface('cobbles',0xc4b59a),grass:surface('grass',0xcdcfb4),wood:solidMat(0x5f4935),lightWood:solidMat(0x8e7e5f),trim:solidMat(0xb4ab92),dark:solidMat(0x202422),glass:solidMat(0x33413c,.37,.15),blue:solidMat(0x4d626d),green:solidMat(0x58664c),maroon:solidMat(0x735247),iron:solidMat(0x393b35,.55,.25),trunk:solidMat(0x65523b),dirt:solidMat(0x74664a),sand:solidMat(0x8c8062),rubble:solidMat(0x8b8474)};
@@ -174,7 +174,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     // Original two-arch masonry bridge, with a level cobbled deck and damaged parapets.
     box(mats.stone,9.4,.50,16,0,-.32,-25);
-    groundPatch(mats.cobble,8.85,16.1,0,-25,.026);
+    // The deck is paved continuously with the road below.
     for(const z of [-32,-25,-18]){box(mats.stone,9.45,2.6,.92,0,-1.55,z);box(mats.lightStone,9.5,.17,1.12,0,-.70,z);}
     for(const center of [-28.5,-21.5]){
       for(let i=0;i<15;i++){
@@ -190,21 +190,80 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     }
     for(const side of [-1,1])for(const [z,len] of (side===1?[[-29.4,5.6],[-21.1,6.5]]:[[-25,15.6]]))
       {stoneWall(side*4.34,z,len,P/2,.78);}
-    // Streets and small paved quays on both banks, no overlapping roads over water.
-    groundPatch(mats.verge,10.5,112,0,38,.015);groundPatch(mats.cobble,7.8,112,0,38,.027);
-    groundPatch(mats.verge,10.5,92,0,-78,.015);groundPatch(mats.cobble,7.8,92,0,-78,.027);
-    for(const z of [-11,-39,-65,18])for(const side of [-1,1]){
-      groundPatch(mats.verge,75,8.3,side*42.5,z,.012);groundPatch(mats.cobble,75,6.5,side*42.5,z,.024);
+    // Period road: weathered grey bound gravel/tar, crowned carriageway,
+    // dressed kerbs, stone gutters and separate footpaths. No modern markings.
+    const roadMat=surface('plaster',0xffffff),paving=surface('cobbles',0xb7b7ad,true,.45);
+    const curbMat=surface('stone',0xc8c5b9,true,.33),gutterMat=surface('cobbles',0x8f9188,true,.50);
+    roadMat.name='Weathered period road';paving.name='Stone footway';curbMat.name='Dressed stone kerbs';gutterMat.name='Stone drainage gutter';
+    roadMat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_pars_fragment>',`
+        #include <map_pars_fragment>
+        float roadHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float roadNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(roadHash(i),roadHash(i+vec2(1.,0.)),f.x),mix(roadHash(i+vec2(0.,1.)),roadHash(i+vec2(1.,1.)),f.x),f.y);}
+      `).replace('#include <map_fragment>',`
+        vec2 p=vMapUv;
+        float broad=roadNoise(p*.48)*.58+roadNoise(p*1.8)*.28+roadNoise(p*5.3)*.14;
+        float grit=roadNoise(p*57.);
+        float wear=exp(-pow((abs(p.x)-1.48)/.49,2.))*(.57+.43*roadNoise(p*vec2(.7,.29)));
+        float edge=smoothstep(2.7,3.6,abs(p.x))*(.65+.35*roadNoise(p*2.2));
+        float repair=smoothstep(.60,.72,roadNoise(p*.92+vec2(14.,39.)));
+        float fissure=1.-smoothstep(.003,.012,abs(roadNoise(p*1.9+vec2(3.,17.))+.07*(roadNoise(p*11.)-.5)-.5));
+        fissure*=smoothstep(.51,.71,roadNoise(p*.78+vec2(4.,8.)));
+        float pothole=smoothstep(.73,.84,roadNoise(p*2.4+vec2(13.,15.)))*smoothstep(.39,.62,roadNoise(p*.65));
+        float fine=texture2D(map,p*.72).r;
+        vec3 base=mix(vec3(.115,.124,.124),vec3(.24,.242,.224),broad);
+        base=mix(base,vec3(.091,.096,.092),wear*.46+repair*.46);
+        base=mix(base,vec3(.255,.218,.162),edge*.77);
+        base*= (.85+grit*.24+fine*.13)*(1.-fissure*.31-pothole*.37);
+        diffuseColor*=vec4(base,1.);
+      `);
+    };
+    roadMat.customProgramCacheKey=()=> 'normandy-period-road-1d12-v2';
+    const roadMetrics={segments:0,kerbs:0,footways:0,gutters:0,bridge:true,roadWidth:7.8};
+    function carriageway(width,len,x,z,rot=0){
+      const g=new THREE.PlaneGeometry(width,len,12,Math.max(2,Math.ceil(len/1.5)));g.rotateX(-P/2);
+      const pos=g.attributes.position,uv=g.attributes.uv;
+      for(let k=0;k<pos.count;k++){const px=pos.getX(k),pz=pos.getZ(k),along=pz+(rot?x:z);
+        pos.setY(k,.027+.040*(1-Math.pow(Math.abs(px)/(width/2),1.6)));
+        uv.setXY(k,px,along);
+      }
+      g.computeVertexNormals();append(g,roadMat,x,0,z,0,rot);roadMetrics.segments++;
     }
-    groundPatch(mats.cobble,21,17,17,-7,.027);
-    groundPatch(mats.verge,23,16,-18,-43,.021);
+    function roadside(len,x,z,rotation=0,bridge=false){
+      const b=baseAt(x,z,rotation);
+      for(const side of [-1,1]){
+        // Stone setts along the drainage channel and a shallow raised footway.
+        append(planeGeometry(.40,len,.64),gutterMat,side*3.70,.052,0,0,0,0,1,1,1,b);roadMetrics.gutters++;
+        const width=bridge?.36:1.12;
+        append(planeGeometry(width,len,1.4),paving,side*(3.93+width/2),.105,0,0,0,0,1,1,1,b);roadMetrics.footways++;
+        for(let t=-len/2;t<len/2-.03;t+=.81){
+          const l=Math.min(.79,len/2-t);
+          box(curbMat,.15,.12,l,side*3.94,.059,t+l/2,0,b);roadMetrics.kerbs++;
+        }
+      }
+    }
+    carriageway(7.8,112,0,38);carriageway(7.8,92,0,-78);carriageway(7.8,14,0,-25);
+    // Footways stop at junctions instead of running straight across them.
+    for(const [lo,hi] of [[-124,-69.2],[-60.8,-43.2],[-34.8,-32],[-18,-15.2],[-6.8,13.8],[22.2,94]])roadside(hi-lo,0,(hi+lo)/2);
+    roadside(14,0,-25,0,true);
+    for(const z of [-11,-39,-65,18])for(const side of [-1,1]){
+      carriageway(6.5,75.6,side*41.7,z,P/2);
+      // The edges on side streets also carry narrow distinct stone pavements.
+      const b=baseAt(side*42.5,z,P/2);
+      for(const edge of [-1,1]){
+        append(planeGeometry(.72,75,1.5),paving,edge*3.70,.075,0,0,0,0,1,1,1,b);roadMetrics.footways++;
+      }
+    }
+    groundPatch(paving,21,17,17,-7,.022);
+    groundPatch(paving,23,16,-18,-43,.021);
+    root.userData.roadDetail=roadMetrics;
     // Each damaged house is a building, not a collection of cubes: continuous
     // thick stone shells, broken silhouettes and genuine window/door cutouts.
     // The render meshes are material-batched; gameplay footprints stay unchanged.
     const ruinStone=surface('stone',0xe1d7c5,true,.83);
     const ruinMixed=surface('stone',0xe0d8c7,true,.65);
     const rubbleStone=surface('stone',0xc4b7a0,true,.85);
-    const burntWood=solidMat(0x41392e,.98);
+    const burntWood=solidMat(0x38312a,.98),brick=surface('stone',0xb47b5c,true,.55),floorBoard=surface('roof',0x8b785f,true,.35),interiorPlaster=surface('plaster',0xb9b09e);
     for(const mat of [ruinStone,ruinMixed,rubbleStone])mat.vertexColors=true;
     // Original chipped-render material: locally supplied photo materials are
     // mixed per fragment, with coherent islands of exposed stone and dirt.
@@ -220,18 +279,19 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         vec4 rock=texture2D(map,vMapUv);
         vec4 render=texture2D(renderPlaster,vMapUv*1.15);
         float fracture=ruinNoise(vMapUv*2.1)*.55+ruinNoise(vMapUv*6.8)*.30+ruinNoise(vMapUv*21.)*.15;
-        float intact=smoothstep(.38,.48,fracture);
+        float intact=smoothstep(.40,.52,fracture);
         float edge=smoothstep(.34,.38,fracture)*(1.-smoothstep(.38,.48,fracture));
         vec3 worn=mix(rock.rgb,render.rgb*vec3(1.06,1.02,.96),intact);
-        float grime=.86+.14*ruinNoise(vMapUv*3.3+vec2(9.,-5.));
-        diffuseColor*=vec4(worn*(grime-edge*.19),1.);
+        float grime=.79+.21*ruinNoise(vMapUv*3.3+vec2(9.,-5.));
+        float soot=smoothstep(.59,.76,ruinNoise(vMapUv*1.4+vec2(5.,-11.)))*.28;
+        diffuseColor*=vec4(worn*(grime-edge*.22-soot),1.);
       `).replace('#include <normal_fragment_maps>',`
         vec3 untexturedNormal=normal;
         #include <normal_fragment_maps>
         normal=normalize(mix(normal,untexturedNormal,intact*.92));
       `);
     };
-    ruinMixed.customProgramCacheKey=()=> 'normandy-fractured-render-v2';
+    ruinMixed.customProgramCacheKey=()=> 'normandy-fractured-render-v3';
     // Add baked ambient darkening and subtle shade variance even in the
     // mobile Performance preset where dynamic shadow maps are disabled.
     const shadeGeo=(g,fn)=>{
@@ -239,7 +299,7 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
       for(let i=0;i<p.count;i++){const c=fn(p.getX(i),p.getY(i),p.getZ(i),n.getZ(i));col.push(c,c*.985,c*.965);}
       g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;
     };
-    const ruinMetrics={shells:0,wallMeshes:0,openings:0,fractureVertices:0,irregularRocks:0,beams:0};
+    const ruinMetrics={shells:0,wallMeshes:0,openings:0,fractureVertices:0,irregularRocks:0,beams:0,exposedFloors:0,chimneys:0,collapseAprons:0,streetDebris:0};
     function shapeFrom(points){const shape=new THREE.Shape();points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));shape.closePath();return shape;}
     // Nonregular fracture stones: convex, chipped faces, irregular flat facets.
     const rockShapes=[];
@@ -286,11 +346,13 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         const profile=profiles[i],count=Math.ceil(span/.29),edge=[];
         const sample=t=>{const u=Math.min(5.99999,Math.max(0,t*6)),j=Math.floor(u);return profile[j]+(profile[j+1]-profile[j])*(u-j);};
         for(let j=0;j<=count;j++){
-          const t=j/count,cut=i===0||i===2?.43*Math.exp(-Math.pow((t-(variant===1?.70:.40))/.11,2)):0,nominal=sample(t)-cut;
+          const t=j/count,center=variant===1?.70:variant===2?.57:.40;
+          const collapse=(i===0||i===2)?Math.max(0,1-Math.abs(t-center)/.19)*(variant===2?1.45:.95):0;
+          const nominal=Math.max(2.48,sample(t)-collapse);
           edge.push([-span*.5+t*span,nominal+(j===0||j===count?0:rnd(-.18,.19))]);
         }
         ruinMetrics.fractureVertices+=edge.length;
-        const heightAt=x=>sample(x/span+.5)-.28;
+        const heightAt=x=>{const t=Math.max(0,Math.min(1,x/span+.5)),u=t*count,j=Math.min(count-1,Math.floor(u));return Math.min(edge[j][1],edge[j+1][1])-.28;};
         // Door cut through its lower boundary, not a painted-on rectangle.
         const door=i===0?.68:0;
         const points=[[-span/2,0]];
@@ -351,6 +413,15 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
           const along=rnd(-1.25,1.25),out=rnd(.03,.90),size=rnd(.055,.23)*(1-out*.45)*(1-Math.abs(along)*.18);
           rock(localBase,heapCenter+along,.06+size*.62,depth/2+out,size*rnd(.8,1.6),size*.63,size*rnd(.8,1.3));
         }
+        // Collapsed wall foot: larger split slabs and broken slate among fine scree.
+        // Only a low decorative apron (depth <= 1.15m) beyond the existing footprint.
+        for(let k=0;k<9;k++){
+          const along=heapCenter+(k-4)*.24, out=.14+.64*(.5+.5*Math.sin(k*2.2+variant));
+          const size=.13+.11*(.5+.5*Math.sin(k*3.1+i));
+          rock(localBase,along,.075+size*.45,depth/2+out,size*1.6,size*.52,size);
+          if(k%3===0)box(mats.roof,.24,.035,.33,along+.10,.073,depth/2+out+.12,.16,localBase,.44,.21);
+        }
+        ruinMetrics.collapseAprons++;
         // Exposed individually shaped blocks embedded in the broken outline.
         for(let j=2;j<edge.length-2;j+=2){
           const [ex,ey]=edge[j];rock(localBase,ex,ey-.06,depth/2-thickness*.45,rnd(.13,.24),rnd(.11,.19),rnd(.18,.25));
@@ -365,6 +436,21 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
         if(leftHeight(zz)>3.05)timber(b,start,[-w*.47+rnd(w*.20,w*.62),2.79+rnd(-.11,.08),zz],.18);
       }
       for(let i=0;i<5;i++)box(mats.wood,w*.28,.08,.26,-w*.34,2.89,-d*.38+i*.28,0,b,0,rnd(-.02,.02));
+      // Broken upper floors give a visible cross section of the actual home.
+      // Short plank fields stop at staggered ragged edges; walls support the joists.
+      for(let k=0;k<16;k++){
+        const zz=-d*.43+k*d*.053;
+        if(leftHeight(zz)<3.12)continue;
+        const len=w*(.18+.09*Math.sin(k*1.37+variant)+.04*Math.cos(k*2.8));
+        box(floorBoard,len,.075,.29,-w*.48+len/2,2.94,zz,0,b,0,.012*Math.sin(k));ruinMetrics.exposedFloors++;
+      }
+      // A surviving brick chimney breast and dark hearth inside the shell.
+      // Located behind the facade, not across the door or exterior route.
+      const chimneyH=Math.min(h*.8,4.7),cz=-d*.37;
+      box(brick,.86,chimneyH,.60,w*.29,chimneyH/2,cz,0,b);
+      box(mats.dark,.55,.66,.035,w*.29,.48,cz+.319,0,b);
+      box(mats.lightStone,1.03,.14,.73,w*.29,.91,cz,0,b);ruinMetrics.chimneys++;
+      box(interiorPlaster,w*.32,1.65,.08,-w*.26,1.02,-d*.48,0,b);
       // Surviving rafters rest on the taller wall and rise towards the lost ridge.
       // A few slate fragments cling to the eaves rather than floating above.
       const roofSide=-1;
@@ -467,6 +553,19 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
     for(let i=0;i<(quality==='performance'?180:320);i++){const z=rnd(-82,37),x=rnd(-39,39);if(Math.abs(x)<4.7||z>-32&&z<-18||normandyBlocked(obstacles,x,z,.3))continue;
       const size=rnd(.06,.22);rock(null,x,size*.53,z,size*rnd(.8,1.7),size*.58,size*rnd(.8,1.5));
     }
+    // Street-edge chunks from fallen walls, clustered on pavements. The
+    // carriageway centre and bridge remain unobstructed; no new colliders.
+    // Avoid junctions, sandbags and ditch cuts.
+    for(const side of [-1,1])for(const center of [-48,-37,-8,5,24]){
+      if([-11,-39,-65,18].some(z=>Math.abs(z-center)<4.5))continue;
+      for(let k=0;k<16;k++){
+        const x=side*(4.48+.62*random()),z=center+(random()-.5)*3.8;
+        if(normandyBlocked(obstacles,x,z,.16)||ditchAt(x,z))continue;
+        const size=.06+random()*.11;
+        rock(null,x,.13+size*.36,z,size*(1.15+random()*.8),size*.38,size);
+        ruinMetrics.streetDebris++;
+      }
+    }
     for(const g of rockShapes)g.dispose();
     root.userData.ruins=ruinMetrics;
     root.userData.landmarks={bridge:{x:0,z:-25,deckWidth:8.85},river:{minZ:-32,maxZ:-18},church:{x:-40,z:-60},tanks:3,gunPositions:2};
@@ -486,11 +585,11 @@ export function buildNormandy(root,blockers,obstacles,quality='balanced',layout=
   // Instanced irregular foliage: natural silhouettes without a draw call per clump.
   const leafGeo=new THREE.SphereGeometry(1,quality==='performance'?8:12,quality==='performance'?6:9),lp=leafGeo.attributes.position;for(let i=0;i<lp.count;i++){const x=lp.getX(i),y=lp.getY(i),z=lp.getZ(i),scale=1+.12*Math.sin(7*x+3*y)*Math.cos(6*z-5*y)+.045*Math.sin(14*y+8*z);lp.setXYZ(i,x*scale,y*scale,z*scale)}leafGeo.computeVertexNormals();const leafMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});const leaves=new THREE.InstancedMesh(leafGeo,leafMat,leafInstances.length);const color=new THREE.Color();for(let i=0;i<leafInstances.length;i++){const a=leafInstances[i];matrix.compose(v.set(a.x,a.y,a.z),q.setFromEuler(e.set(0,a.ry,0)),s.set(a.sx,a.sy,a.sz));leaves.setMatrixAt(i,matrix);leaves.setColorAt(i,color.setHex(a.color));}leaves.castShadow=true;leaves.receiveShadow=true;leaves.instanceMatrix.needsUpdate=true;leaves.name='Hedgerows and canopy';root.add(leaves);
   // Subtle grass blades along the road margins, instanced and not collidable.
-  const grassGeo=new THREE.PlaneGeometry(.16,.40);grassGeo.translate(0,.18,0);const grassMat=solidMat(0xffffff);grassMat.side=THREE.DoubleSide;const count=quality==='performance'?230:600,grass=new THREE.InstancedMesh(grassGeo,grassMat,count);for(let i=0;i<count;i++){const side=i%2?-1:1,x=side*rnd(5.7,27),z=rnd(-70,60);let y=0;if(normandyBlocked(obstacles,x,z,.05)||(river?(z>-33&&z<-17||!!ditchAt(x,z)):Math.abs(z+21)<4.8))y=-5;matrix.compose(v.set(x,y,z),q.setFromEuler(e.set(rnd(-.14,.14),rnd(0,P*2),rnd(-.14,.14))),s.set(rnd(.6,1.4),rnd(.50,1.35),1));grass.setMatrixAt(i,matrix);grass.setColorAt(i,color.setHex(pick([0x526743,0x657744,0x78834a,0x798759])))}grass.instanceMatrix.needsUpdate=true;root.add(grass);
+  const grassGeo=new THREE.PlaneGeometry(.16,.40);grassGeo.translate(0,.18,0);const grassMat=solidMat(0xffffff);grassMat.side=THREE.DoubleSide;const count=quality==='performance'?230:600,grass=new THREE.InstancedMesh(grassGeo,grassMat,count);for(let i=0;i<count;i++){const side=i%2?-1:1,x=side*rnd(5.7,27),z=rnd(-70,60);let y=0;if(normandyBlocked(obstacles,x,z,.05)||(river?(z>-33&&z<-17||!!ditchAt(x,z)||[-11,-39,-65,18].some(r=>Math.abs(z-r)<4.25)):Math.abs(z+21)<4.8))y=-5;matrix.compose(v.set(x,y,z),q.setFromEuler(e.set(rnd(-.14,.14),rnd(0,P*2),rnd(-.14,.14))),s.set(rnd(.6,1.4),rnd(.50,1.35),1));grass.setMatrixAt(i,matrix);grass.setColorAt(i,color.setHex(pick([0x526743,0x657744,0x78834a,0x798759])))}grass.instanceMatrix.needsUpdate=true;root.add(grass);
   // Distant soft silhouettes outside collision limits hide the hard horizon.
   const hillMat=solidMat(0x637e5c);for(let i=0;i<16;i++){const angle=i*2*P/16;append(new THREE.SphereGeometry(1,16,10),hillMat,Math.sin(angle)*166,-7,Math.cos(angle)*166,0,angle,0,rnd(30,57),rnd(9,22),rnd(32,48));}
   // Assemble static details per material, keeping render cost low on mobile.
-  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat;mesh.receiveShadow=true;root.add(mesh)}
+  for(const [mat,geos] of batches){const combined=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(!combined)continue;combined.computeBoundingSphere();const mesh=new THREE.Mesh(combined,mat);mesh.castShadow=mat!==mats.cobble&&mat!==mats.verge&&mat!==hillMat&&!['Weathered period road','Stone footway','Stone drainage gutter'].includes(mat.name);mesh.receiveShadow=true;if(mat.name)mesh.name=mat.name;root.add(mesh)}
   // Atmospheric gradient and soft layered cloud fields, no external sky requests.
   const sky=new THREE.Mesh(new THREE.SphereGeometry(320,32,18),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{zenith:{value:new THREE.Color(0x628bae)},horizon:{value:new THREE.Color(0xd6dbd3)},cloud:{value:new THREE.Color(0xf6efe1)}},vertexShader:'varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`varying vec3 p; uniform vec3 zenith;uniform vec3 horizon;uniform vec3 cloud;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(p);float h=max(0.,d.y);vec3 col=mix(horizon,zenith,pow(h,.65));vec2 q=d.xz/(h+.22)*1.8;float c=n(q)*.55+n(q*2.1)*.26+n(q*4.2)*.12+n(q*8.4)*.07;float m=smoothstep(.48,.70,c)*smoothstep(.02,.28,h)*.75;col=mix(col,cloud,m);gl_FragColor=vec4(col,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));sky.renderOrder=-10;sky.name='Normandy atmospheric sky';root.add(sky);
   root.userData.layout={buildings,hedgerowInstances:leafInstances.length,colliders:blockers.length,spawn:{x:0,z:0},roads:river?'river-town':'crossroads'};
